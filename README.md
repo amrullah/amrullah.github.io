@@ -64,6 +64,22 @@ HUGO_BIN=/path/to/hugo ./scripts/check.sh
 
 If Hugo is already on your `PATH` and is version 0.173.1, omit `HUGO_BIN`.
 
+Local checks and previews write generated Markdown under
+`site/content/pages`. That folder is ignored by Git, but Logseq watches the
+repository and can show these generated pages alongside the graph.
+
+After stopping a preview, remove all generated local output safely with:
+
+```bash
+python3 tools/clean_generated.py            # show what would be removed
+python3 tools/clean_generated.py --delete   # remove only the allowlisted build output
+```
+
+The cleanup only removes ignored, untracked build output: generated pages,
+copied assets, Hugo caches and the site build. It never removes `pages/`,
+`assets/`, tracked theme files or other source content. Reload the Logseq graph
+if it still displays cached pages.
+
 The theme is a Git submodule under `site/themes/PaperMod`, pinned in the
 repository. Clone this repository with `--recurse-submodules`, or run the
 update command above after cloning.
