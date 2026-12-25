@@ -143,6 +143,7 @@ class Page:
     referenced_pages: set[str] = field(default_factory=set)
     math: bool = False
     backlinks: list[dict[str, str]] = field(default_factory=list)
+    hierarchy_children: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def source_rel(self) -> str:
@@ -650,6 +651,28 @@ class Converter:
         for page in self.public_pages:
             unique = {(b["title"], b["url"]): b for b in page.backlinks}
             page.backlinks = [unique[key] for key in sorted(unique)]
+        self.build_hierarchy()
+
+    def build_hierarchy(self) -> None:
+        """List immediate public children under their public namespace parent."""
+        by_name = {page.name: page for page in self.public_pages}
+        for page in self.public_pages:
+            page.hierarchy_children = []
+        for child in self.public_pages:
+            if "/" not in child.name:
+                continue
+            parent_name, label = child.name.rsplit("/", 1)
+            parent = by_name.get(parent_name)
+            if parent is None:
+                continue
+            parent.hierarchy_children.append({"title": label, "url": child.url})
+        for page in self.public_pages:
+            page.hierarchy_children.sort(
+                key=lambda child: [
+                    int(part) if part.isdigit() else part.casefold()
+                    for part in re.split(r"(\d+)", child["title"])
+                ]
+            )
 
     def redirect_routes(self) -> dict[str, str]:
         routes: dict[str, str] = {}
@@ -710,6 +733,8 @@ class Converter:
                 front_matter["tags"] = page.tags
             if page.backlinks:
                 front_matter["backlinks"] = page.backlinks
+            if page.hierarchy_children:
+                front_matter["hierarchy_children"] = page.hierarchy_children
             if page.math:
                 front_matter["math"] = True
             content = self._frontmatter(front_matter) + page.converted_body
@@ -736,6 +761,7 @@ class Converter:
                     "source": page.source_rel,
                     "date": page.date,
                     "lastmod": page.lastmod,
+                    "hierarchy_children": page.hierarchy_children,
                 }
                 for page in sorted(self.public_pages, key=lambda p: p.name.casefold())
             ],

@@ -1,0 +1,11 @@
+{{- with .Params.hierarchy_children }}
+<aside class="post-hierarchy" aria-labelledby="hierarchy-heading">
+  <h2 id="hierarchy-heading">Hierarchy</h2>
+  <ul>
+    {{- range . }}
+    <li><a href="{{ .url }}">{{ .title }}</a></li>
+    {{- end }}
+  </ul>
+</aside>
+{{- end }}
+
