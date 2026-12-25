@@ -1,0 +1,65 @@
+{{- $data := hugo.Data.home.work -}}
+<section class="home-section home-work" id="work" aria-labelledby="work-heading">
+  <header class="home-section__header">
+    <p class="home-kicker">{{ $data.kicker }}</p>
+    <h2 class="home-section__title" id="work-heading">{{ $data.title }}</h2>
+    <p class="home-section__intro">{{ $data.intro }}</p>
+  </header>
+
+  <div class="home-work__list">
+    {{- range $project_index, $project := $data.projects }}
+    <article class="home-project{{ if eq $project_index 0 }} home-project--featured{{ end }}" id="project-{{ $project.id }}">
+      <header class="home-project__header">
+        <div class="home-project__topline">
+          <span class="home-project__number">{{ printf "%02d" (add $project_index 1) }}</span>
+          {{- with $project.badge }}
+          <span class="home-project__badge">{{ . }}</span>
+          {{- end }}
+        </div>
+        <h3 class="home-project__title"><a href="{{ $project.url }}" target="_blank" rel="noopener noreferrer">{{ $project.title }}<span class="home-project__title-arrow" aria-hidden="true">↗</span></a></h3>
+        <div class="home-project__tags">
+          <span class="home-tag home-tag--language">{{ $project.language }}</span>
+          {{- range $project.tags }}
+          <span class="home-tag">{{ . }}</span>
+          {{- end }}
+        </div>
+        <p class="home-project__summary">{{ $project.summary }}</p>
+      </header>
+
+      {{- with $project.blocks }}
+      <div class="home-project__details">
+        {{- range . }}
+        <div class="home-project__block">
+          <h4 class="home-project__label">{{ .label }}</h4>
+          {{- with .text }}
+          <p>{{ . }}</p>
+          {{- end }}
+          {{- with .items }}
+          <ul class="home-project__list">
+            {{- range . }}
+            <li>{{ . }}</li>
+            {{- end }}
+          </ul>
+          {{- end }}
+          {{- with .steps }}
+          <ol class="home-project__steps">
+            {{- range . }}
+            <li><strong>{{ .title }}</strong><span>{{ .text }}</span></li>
+            {{- end }}
+          </ol>
+          {{- end }}
+        </div>
+        {{- end }}
+      </div>
+      {{- end }}
+
+      <footer class="home-project__footer">
+        <a class="home-project__link" href="{{ $project.url }}" target="_blank" rel="noopener noreferrer">View repository<span aria-hidden="true"> ↗</span></a>
+        {{- with $project.demo_url }}
+        <a class="home-project__link" href="{{ . }}" target="_blank" rel="noopener noreferrer">Watch the demo<span aria-hidden="true"> ↗</span></a>
+        {{- end }}
+      </footer>
+    </article>
+    {{- end }}
+  </div>
+</section>

@@ -1,0 +1,20 @@
+{
+  "channel_title": "Sultanate of OOP",
+  "channel_url": "https://www.youtube.com/@sultan_of_oop",
+  "videos": [
+    {
+      "id": "6P3eCEfoCBE",
+      "title": "What Tech Debt and an Unhealthy Body Have in Common | Tech Debt explained in metaphors | Part 1",
+      "published": "2026-12-24T18:00:28+00:00",
+      "url": "https://www.youtube.com/watch?v=6P3eCEfoCBE",
+      "thumbnail": "https://i.ytimg.com/vi/6P3eCEfoCBE/hqdefault.jpg"
+    },
+    {
+      "id": "Xf4UwP2Hz3w",
+      "title": "From one client image to a ready-to-post ad | Python, FastAPI, Playwright, Claude",
+      "published": "2026-12-22T17:46:26+00:00",
+      "url": "https://www.youtube.com/watch?v=Xf4UwP2Hz3w",
+      "thumbnail": "https://i.ytimg.com/vi/Xf4UwP2Hz3w/hqdefault.jpg"
+    }
+  ]
+}

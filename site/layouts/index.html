@@ -1,0 +1,16 @@
+{{- define "main" }}
+  {{- $social := dict -}}
+  {{- range site.Params.socialIcons -}}
+    {{- $social = merge $social (dict (lower .name) .) -}}
+  {{- end -}}
+
+  <article class="home-page">
+    {{ partial "home/hero.html" (dict "page" . "social" $social) }}
+    {{ partial "home/about.html" . }}
+    {{ partial "home/work.html" . }}
+    {{ partial "home/testimonials.html" (dict "page" . "social" $social) }}
+    {{ partial "home/youtube.html" (dict "page" . "social" $social) }}
+    {{ partial "home/knowledge.html" . }}
+    {{ partial "home/elsewhere.html" . }}
+  </article>
+{{- end }}

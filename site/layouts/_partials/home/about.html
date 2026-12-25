@@ -1,0 +1,10 @@
+{{- $data := hugo.Data.home.about -}}
+<section class="home-section home-about" id="about" aria-labelledby="about-heading">
+  <header class="home-section__header">
+    <p class="home-kicker">{{ $data.kicker }}</p>
+    <h2 class="home-section__title" id="about-heading">{{ $data.title }}</h2>
+  </header>
+  <div class="home-about__content">
+    {{ .Content }}
+  </div>
+</section>

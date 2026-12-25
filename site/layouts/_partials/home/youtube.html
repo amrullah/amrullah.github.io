@@ -1,0 +1,25 @@
+{{- $data := hugo.Data.home.youtube -}}
+{{- $youtube := hugo.Data.youtube -}}
+{{- $channel := index .social "youtube" -}}
+<section class="home-section home-videos" id="videos" aria-labelledby="videos-heading">
+  <header class="home-section__header">
+    <p class="home-kicker">{{ $data.kicker }}</p>
+    <h2 class="home-section__title" id="videos-heading">{{ $data.title }}</h2>
+    <p class="home-section__intro">{{ $data.intro }}</p>
+    {{- with $channel }}
+    <p><a class="home-section__link" href="{{ .url }}" target="_blank" rel="noopener noreferrer">Visit the channel<span aria-hidden="true"> ↗</span></a></p>
+    {{- end }}
+  </header>
+
+  <div class="home-video-list">
+    {{- range $youtube.videos }}
+    <a class="home-video" href="{{ .url }}" target="_blank" rel="noopener noreferrer">
+      <img class="home-video__thumbnail" src="{{ .thumbnail }}" alt="" width="480" height="360" loading="lazy" decoding="async">
+      <span class="home-video__body">
+        <span class="home-video__date">{{ (time.AsTime .published).Format "Jan 2, 2006" }}</span>
+        <span class="home-video__title">{{ .title }}</span>
+      </span>
+    </a>
+    {{- end }}
+  </div>
+</section>

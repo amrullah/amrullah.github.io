@@ -13,3 +13,4 @@ site/public/
 site/resources/
 site/static/assets/
 site/static/legacy-redirect.js
+site/data/youtube.json

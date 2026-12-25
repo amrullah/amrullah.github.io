@@ -48,6 +48,25 @@ params:
   env: "production"
   description: "Personal website and knowledge base of Amrullah Zunzunia."
   author: "Amrullah Zunzunia"
+  socialIcons:
+    - name: linkedin
+      title: LinkedIn
+      url: "https://www.linkedin.com/in/amrullah-zunzunia/"
+      cta: "Connect on LinkedIn"
+    - name: github
+      title: GitHub
+      url: "https://github.com/amrullah"
+      cta: "See my work on GitHub"
+    - name: topmate
+      title: Topmate
+      url: "https://topmate.io/amrullah"
+      cta: "Book a 1:1 on Topmate"
+    - name: youtube
+      title: YouTube
+      url: "https://www.youtube.com/@sultan_of_oop"
+    - name: stackoverflow
+      title: Stack Overflow
+      url: "https://stackoverflow.com/users/amrullah-zunzunia"
   defaultTheme: "auto"
   assets:
     favicon: "/favicon.ico?v=2"

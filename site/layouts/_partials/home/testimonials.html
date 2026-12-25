@@ -1,0 +1,25 @@
+{{- $data := hugo.Data.home.testimonials -}}
+{{- $topmate := index .social "topmate" -}}
+<section class="home-section home-testimonials" id="testimonials" aria-labelledby="testimonials-heading">
+  <header class="home-section__header">
+    <p class="home-kicker">{{ $data.kicker }}</p>
+    <h2 class="home-section__title" id="testimonials-heading">{{ $data.title }}</h2>
+    <p class="home-section__intro">{{ $data.intro }}</p>
+  </header>
+
+  <div class="home-testimonial-list">
+    {{- range $data.items }}
+    <figure class="home-testimonial">
+      <blockquote><p>{{ .quote }}</p></blockquote>
+      <figcaption>{{ .name }}</figcaption>
+    </figure>
+    {{- end }}
+  </div>
+
+  {{- with $topmate }}
+  <p class="home-testimonials__cta">
+    <a class="home-button home-button--secondary" href="{{ .url }}" target="_blank" rel="noopener noreferrer">{{ .cta | default "Book a 1:1 on Topmate" }}<span class="home-button__icon" aria-hidden="true">↗</span></a>
+    <a class="home-section__link" href="{{ .url }}" target="_blank" rel="noopener noreferrer">See all reviews on Topmate<span aria-hidden="true"> ↗</span></a>
+  </p>
+  {{- end }}
+</section>
