@@ -1,0 +1,17 @@
+{{- $data := hugo.Data.home.knowledge -}}
+<section class="home-section home-knowledge" id="knowledge-base" aria-labelledby="knowledge-heading">
+  <header class="home-section__header">
+    <p class="home-kicker">{{ $data.kicker }}</p>
+    <h2 class="home-section__title" id="knowledge-heading">{{ $data.title }}</h2>
+    <p class="home-section__intro">{{ $data.intro }}</p>
+  </header>
+
+  <div class="home-knowledge__links">
+    {{- range $data.links }}
+    <a class="home-knowledge__card" href="{{ .url }}">
+      <span class="home-knowledge__title">{{ .title }}<span aria-hidden="true"> →</span></span>
+      <span class="home-knowledge__description">{{ .description }}</span>
+    </a>
+    {{- end }}
+  </div>
+</section>

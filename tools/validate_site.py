@@ -53,11 +53,19 @@ class Collector(HTMLParser):
         self._menu_depth = 0
         self._menu_href: str | None = None
         self._menu_label_parts: list[str] | None = None
+        self.all_text: list[str] = []
+        self.section_ids: set[str] = set()
+        self.home_hero_links: list[str] = []
+        self.home_hero_buttons: list[tuple[str, str]] = []
+        self._home_hero_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key.lower(): value or "" for key, value in attrs}
+        classes = values.get("class", "").split()
         if values.get("id"):
             self.ids.add(values["id"])
+        if tag == "section" and values.get("id"):
+            self.section_ids.add(values["id"])
         if tag == "article":
             self.article_classes.append(values)
         if tag == "link" and "canonical" in values.get("rel", "").split():
@@ -113,6 +121,17 @@ class Collector(HTMLParser):
             self._menu_depth = 1
         elif tag == "ul" and self._menu_depth:
             self._menu_depth += 1
+        if tag == "section":
+            if "home-hero" in classes:
+                self._home_hero_depth = 1
+            elif self._home_hero_depth:
+                self._home_hero_depth += 1
+        if self._home_hero_depth and tag == "a" and values.get("href"):
+            self.home_hero_links.append(values["href"])
+            if "home-button" in classes:
+                self.home_hero_buttons.append(
+                    (values["href"], values.get("class", ""))
+                )
         if self._menu_depth and tag == "a":
             self._menu_href = values.get("href")
             self._menu_label_parts = []
@@ -121,6 +140,7 @@ class Collector(HTMLParser):
                 self.refs.append((tag, attr, values[attr]))
 
     def handle_data(self, data: str) -> None:
+        self.all_text.append(data)
         if self._hierarchy_heading_parts is not None:
             self._hierarchy_heading_parts.append(data)
         if self._linked_reference_heading_parts is not None:
@@ -182,6 +202,8 @@ class Collector(HTMLParser):
             self._menu_label_parts = None
         if tag == "ul" and self._menu_depth:
             self._menu_depth -= 1
+        if tag == "section" and self._home_hero_depth:
+            self._home_hero_depth -= 1
 
 
 def url_path_for_file(path: Path) -> str:
@@ -485,6 +507,107 @@ def main() -> int:
     check(actual_menu == expected_menu, f"top navigation order: {actual_menu}")
     for icon in ("favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png"):
         check((PUBLIC_DIR / icon).is_file(), f"site icon exists: {icon}")
+
+    # The homepage is a purpose-built profile landing page. Keep its content
+    # and CTA hierarchy tied to the structured data and generated video feed.
+    home_data = json.loads((SITE_DIR / "data" / "home.json").read_text(encoding="utf-8"))
+    youtube_data = json.loads((SITE_DIR / "data" / "youtube.json").read_text(encoding="utf-8"))
+    home_text = " ".join(" ".join(home.all_text).split())
+    home_refs = {value for _, _, value in home.refs}
+
+    check(
+        any("home-page" in item.get("class", "").split() for item in home.article_classes),
+        "homepage uses the custom profile layout",
+    )
+    check(
+        {"about", "work", "testimonials", "videos", "knowledge-base"}
+        <= home.section_ids,
+        "homepage has about, work, testimonials, videos and knowledge-base sections",
+    )
+    check(
+        home_data["hero"]["eyebrow"] in home_text,
+        "homepage prominently states the hero experience line",
+    )
+    check(
+        all(role in home_text for role in home_data["hero"]["roles"]),
+        "homepage lists all target roles",
+    )
+    expected_ctas = [
+        "https://www.linkedin.com/in/amrullah-zunzunia/",
+        "https://github.com/amrullah",
+        "https://topmate.io/amrullah",
+    ]
+    actual_ctas = [url for url, _ in home.home_hero_buttons]
+    check(actual_ctas == expected_ctas, f"homepage CTA order: {actual_ctas}")
+    check(
+        len(home.home_hero_buttons) == 3
+        and all(
+            style in home.home_hero_buttons[index][1]
+            for index, style in enumerate(
+                ("home-button--primary", "home-button--secondary", "home-button--tertiary")
+            )
+        ),
+        "homepage CTA visual hierarchy is LinkedIn, GitHub, then Topmate",
+    )
+    check(
+        "#knowledge-base" in home.home_hero_links,
+        "homepage knowledge-base CTA links to the knowledge-base section",
+    )
+    check(
+        all(
+            url in home_refs
+            for url in (
+                *expected_ctas,
+                "https://www.youtube.com/@sultan_of_oop",
+                "https://stackoverflow.com/users/amrullah-zunzunia",
+            )
+        ),
+        "homepage renders every configured social link",
+    )
+    avatar = home_data["hero"]["portrait"]
+    check(avatar in home_refs, "homepage references the local hero portrait")
+    check(
+        (PUBLIC_DIR / avatar.lstrip("/")).is_file(),
+        "hero portrait exists in the public output",
+    )
+
+    projects = home_data["work"]["projects"]
+    check(len(projects) == 3, "homepage features three projects")
+    check(
+        all(project["url"] in home_refs for project in projects),
+        "homepage links all featured repositories",
+    )
+    check(
+        all(name in home_text for name in ("Marketing Automations", "Spec Driven Development Practice", "AI Agents with LangGraph")),
+        "homepage names all featured projects",
+    )
+
+    testimonials = home_data["testimonials"]["items"]
+    check(len(testimonials) == 3, "homepage features three testimonials")
+    check(
+        all(item["name"] in home_text for item in testimonials),
+        "homepage credits testimonial authors",
+    )
+    check(
+        all(item["quote"] in home_text for item in testimonials),
+        "homepage renders testimonial quotes",
+    )
+
+    videos = youtube_data["videos"]
+    check(youtube_data.get("source") in {"youtube-rss", "checked-in fallback"}, "YouTube data has a known source")
+    check(len(videos) == 2, "YouTube data contains two latest videos")
+    check(
+        all(video["url"] in home_refs for video in videos),
+        "homepage links the latest YouTube videos",
+    )
+    check(
+        all(video["thumbnail"] in home_refs for video in videos),
+        "homepage renders the latest YouTube thumbnails",
+    )
+    check(
+        all(link["url"] in home_refs for link in home_data["knowledge"]["links"]),
+        "homepage links the knowledge-base entry points",
+    )
 
     # MathJax is loaded only on the page that was flagged as containing math.
     math_pages = [p for p in public_pages if p["url"] == "/pages/the-math-behind-machine-learning-and-neural-networks/"]

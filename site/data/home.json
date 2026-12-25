@@ -1,0 +1,172 @@
+{
+  "hero": {
+    "eyebrow": "12 years building backend systems",
+    "summary": "I build backend systems that stay extensible, maintainable and reliable under real-world constraints.",
+    "availability_label": "Open to",
+    "roles": [
+      "Staff Backend Engineer",
+      "AI Engineer",
+      "Founding Engineer",
+      "Technical Co-founder"
+    ],
+    "currently": "Currently learning in public and building with AI agents. Previously Computer Scientist 2 at Adobe.",
+    "portrait": "/images/amrullah-zunzunia.jpg",
+    "portrait_alt": "Portrait of Amrullah Zunzunia"
+  },
+  "about": {
+    "kicker": "Background",
+    "title": "About"
+  },
+  "work": {
+    "kicker": "Selected work",
+    "title": "Things I've built",
+    "intro": "Three projects that show how I think about systems, AI-assisted delivery and the craft of shipping software.",
+    "projects": [
+      {
+        "id": "marketing-automations",
+        "title": "Marketing Automations",
+        "url": "https://github.com/amrullah/marketing_automations",
+        "demo_url": "https://youtu.be/Xf4UwP2Hz3w",
+        "language": "Python",
+        "tags": ["FastAPI", "Playwright", "Claude Code"],
+        "badge": "Featured project",
+        "summary": "A local web app that turns a client image and a reusable template into a ready-to-post ad, without giving up control over the layout or the brand.",
+        "blocks": [
+          {
+            "label": "The problem",
+            "text": "A one-person marketing agency repeats the same manual work for every client: set up brand assets, rebuild templates, write and check copy, then render another ad. Marketing Automations turns that into a repeatable, reviewable pipeline."
+          },
+          {
+            "label": "What it does",
+            "items": [
+              "Builds brand kits from a client image: colours without AI, plus fonts and a logo.",
+              "Keeps a reusable reference library and lets Claude draft and revise HTML/CSS templates against a strict contract.",
+              "Generates creatives with live preview, word-count checks and an optional AI critique. Rendering itself is deterministic via Playwright.",
+              "Tracks revisions and AI costs, with image cleanup for uploaded product shots."
+            ]
+          },
+          {
+            "label": "How Claude Code builds it",
+            "steps": [
+              {
+                "title": "Brainstorm",
+                "text": "Product-direction sessions produce a prioritised task list."
+              },
+              {
+                "title": "Spec",
+                "text": "Each task becomes a written requirement spec."
+              },
+              {
+                "title": "Architecture decision",
+                "text": "Trade-offs are recorded in an ADR before implementation starts."
+              },
+              {
+                "title": "Build and verify",
+                "text": "Fresh sessions implement from the spec and ADR, then run tests and respect the project's stop gates."
+              }
+            ]
+          },
+          {
+            "label": "The useful bit",
+            "text": "AI is used while designing; generating an image makes no AI call. The template is compiled, rendered in Chromium and checked, so the same input produces the same image."
+          }
+        ]
+      },
+      {
+        "id": "spec-driven-development",
+        "title": "Spec Driven Development Practice",
+        "url": "https://github.com/amrullah/spec_driven_development_practice",
+        "language": "Java",
+        "tags": ["Spring Boot 4", "ArchUnit", "Claude Code"],
+        "summary": "A deliberately small cashback microservice built to answer a larger question: how do you get an AI coding agent to produce clean, tested and traceable code?",
+        "blocks": [
+          {
+            "label": "The problem",
+            "text": "Coding agents can move quickly, but without constraints they fill gaps optimistically and drift from the design. This project makes those gaps visible before code is written."
+          },
+          {
+            "label": "The guardrails",
+            "items": [
+              "Discovery, acceptance criteria, red-green-refactor and review run as explicit gated steps.",
+              "Scoped rules for the domain, persistence, web and test layers load only when the agent touches that layer.",
+              "Executable acceptance criteria expose a strict domain boundary.",
+              "ArchUnit tests enforce dependency rules inside the build instead of relying on review."
+            ]
+          },
+          {
+            "label": "What it ships",
+            "text": "A hexagonal Spring Boot 4 / Java 25 service where a customer earns cashback on a purchase at a merchant's rate."
+          }
+        ]
+      },
+      {
+        "id": "ai-agents-with-langgraph",
+        "title": "AI Agents with LangGraph",
+        "url": "https://github.com/amrullah/ai_agents_with_langgraph",
+        "language": "Python",
+        "tags": ["LangChain", "LangGraph", "RAG"],
+        "summary": "A hands-on learning repository for the building blocks behind LLM applications.",
+        "blocks": [
+          {
+            "label": "What is inside",
+            "items": [
+              "Document loaders and text splitters.",
+              "Embeddings and vector stores.",
+              "RAG fundamentals and agents with LangChain and LangGraph."
+            ]
+          },
+          {
+            "label": "Why I'm sharing it",
+            "text": "Learning in public forces me to turn the concepts into working examples. This is a lab, not a finished product."
+          }
+        ]
+      }
+    ]
+  },
+  "testimonials": {
+    "kicker": "Topmate",
+    "title": "What people say",
+    "intro": "A few notes from people I have worked with through Topmate.",
+    "items": [
+      {
+        "name": "Syed Sadiq Ali",
+        "quote": "He has a very sophisticated knowledge base and task management system. If you are looking to design a custom knowledge base for yourself, then it is worth consulting Amrullah bhai :)"
+      },
+      {
+        "name": "Pranshu Singh",
+        "quote": "The session was very nice. The expert was so friendly he helped me a lot. Mentored me how can I improve my skills and get a good job."
+      },
+      {
+        "name": "Babul Kumar",
+        "quote": "The meeting with Sir was very good. he taught me valuable life lessons and how to think like a software engineer."
+      }
+    ]
+  },
+  "youtube": {
+    "kicker": "Sultanate of OOP",
+    "title": "Latest from the channel",
+    "intro": "Short explorations of good code, software design and the systems behind working software."
+  },
+  "knowledge": {
+    "kicker": "Learning in public",
+    "title": "The knowledge base",
+    "intro": "I write down what I learn across backend engineering, system design and AI. Start with the entry points below.",
+    "links": [
+      {
+        "title": "Portals",
+        "description": "The guided entry point to collections, subjects and notes.",
+        "url": "/pages/portals/"
+      },
+      {
+        "title": "Knowledge Acquisitions",
+        "description": "Notes from courses, books and other resources.",
+        "url": "/pages/knowledge-acquisitions/"
+      },
+      {
+        "title": "Books",
+        "description": "The books I've read and the ideas worth keeping.",
+        "url": "/pages/books/"
+      }
+    ]
+  }
+}

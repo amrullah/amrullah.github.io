@@ -29,6 +29,7 @@ GENERATED_PATHS = (
     "site/public",
     "site/resources",
     "site/.hugo_build.lock",
+    "site/data/youtube.json",
     "tools/__pycache__",
 )
 

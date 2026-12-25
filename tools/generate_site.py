@@ -13,11 +13,14 @@ import hashlib
 import json
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import textwrap
 import unicodedata
 import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
@@ -32,6 +35,12 @@ GENERATED_PAGES_DIR = CONTENT_DIR / "pages"
 GENERATED_ASSETS_DIR = SITE_DIR / "static" / "assets"
 GENERATED_DIR = SITE_DIR / ".generated"
 LEGACY_SCRIPT = SITE_DIR / "static" / "legacy-redirect.js"
+YOUTUBE_DATA = SITE_DIR / "data" / "youtube.json"
+YOUTUBE_FALLBACK = SITE_DIR / "data" / "youtube-fallback.json"
+YOUTUBE_FEED_URL = (
+    "https://www.youtube.com/feeds/videos.xml?channel_id=UCTQy-X0ou_mgZsCWDZzygEA"
+)
+YOUTUBE_VIDEO_COUNT = 2
 
 SOURCE_REPO_URL = "https://github.com/amrullah/amrullah.github.io"
 SECTION_URL_PREFIX = "/pages/"
@@ -912,6 +921,87 @@ class Converter:
         LEGACY_SCRIPT.write_text(script, encoding="utf-8")
 
 
+YOUTUBE_NAMESPACES = {
+    "atom": "http://www.w3.org/2005/Atom",
+    "yt": "http://www.youtube.com/xml/schemas/2015",
+}
+
+
+def youtube_ssl_context() -> ssl.SSLContext:
+    """Use an available system CA bundle when this Python has no defaults."""
+    context = ssl.create_default_context()
+    if context.cert_store_stats()["x509_ca"]:
+        return context
+    for candidate in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
+        if Path(candidate).is_file():
+            return ssl.create_default_context(cafile=candidate)
+    return context
+
+
+def youtube_video(entry: ET.Element) -> dict[str, str]:
+    """Read one YouTube Atom entry into the small shape the homepage needs."""
+    video_id = (entry.findtext("yt:videoId", namespaces=YOUTUBE_NAMESPACES) or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise ValueError(f"invalid YouTube video id: {video_id!r}")
+    title = (entry.findtext("atom:title", namespaces=YOUTUBE_NAMESPACES) or "").strip()
+    published = (entry.findtext("atom:published", namespaces=YOUTUBE_NAMESPACES) or "").strip()
+    if not title or not published:
+        raise ValueError(f"incomplete YouTube entry for {video_id}")
+    return {
+        "id": video_id,
+        "title": title,
+        "published": published,
+        "url": f"https://www.youtube.com/watch?v={video_id}",
+        "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+    }
+
+
+def update_youtube_data() -> str:
+    """Refresh the two latest videos for each build, falling back safely."""
+    try:
+        request = urllib.request.Request(
+            YOUTUBE_FEED_URL,
+            headers={"User-Agent": "amrullah.github.io homepage builder"},
+        )
+        with urllib.request.urlopen(
+            request, timeout=15, context=youtube_ssl_context()
+        ) as response:
+            feed = response.read()
+        root = ET.fromstring(feed)
+        videos = [
+            youtube_video(entry)
+            for entry in root.findall("atom:entry", YOUTUBE_NAMESPACES)
+        ]
+        if not videos:
+            raise ValueError("YouTube feed contains no videos")
+        videos.sort(key=lambda video: video["published"], reverse=True)
+        data = {
+            "channel_title": (
+                root.findtext("atom:title", namespaces=YOUTUBE_NAMESPACES)
+                or "Sultanate of OOP"
+            ).strip(),
+            "channel_url": "https://www.youtube.com/@sultan_of_oop",
+            "videos": videos[:YOUTUBE_VIDEO_COUNT],
+            "source": "youtube-rss",
+        }
+        source = "refreshed from YouTube RSS"
+    except Exception as error:  # network, XML and malformed-feed failures all fall back
+        data = json.loads(YOUTUBE_FALLBACK.read_text(encoding="utf-8"))
+        data["source"] = "checked-in fallback"
+        source = f"checked-in fallback ({error})"
+        print(
+            f"Could not refresh the YouTube feed; using checked-in fallback: {error}",
+            file=sys.stderr,
+        )
+
+    YOUTUBE_DATA.parent.mkdir(parents=True, exist_ok=True)
+    YOUTUBE_DATA.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return source
+
+
 def main() -> int:
     pages = load_pages()
     home_name = load_home_page_name()
@@ -920,12 +1010,14 @@ def main() -> int:
     converter = Converter(pages, home_name)
     converter.convert_all()
     converter.write()
+    youtube_source = update_youtube_data()
     print(
         f"Generated {len(converter.public_pages)} public pages; "
         f"{len(converter.assets.used)} assets copied; "
         f"{len(converter.used_block_refs)} block references resolved; "
         f"{len(converter.unresolved_links)} unresolved wiki-link occurrences became text."
     )
+    print(f"Latest YouTube videos: {youtube_source}.")
     if converter.missing_block_refs:
         print(
             "Missing block references: " + ", ".join(sorted(converter.missing_block_refs)),

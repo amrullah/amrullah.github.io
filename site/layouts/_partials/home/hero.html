@@ -1,0 +1,47 @@
+{{- $data := hugo.Data.home.hero -}}
+{{- $page := .page -}}
+{{- $social := .social -}}
+<section class="home-hero" aria-labelledby="home-title">
+  <div class="home-hero__copy">
+    <p class="home-hero__eyebrow">{{ $data.eyebrow }}</p>
+    <h1 class="home-title" id="home-title">{{ $page.Title }}</h1>
+    <p class="home-hero__summary">{{ $data.summary }}</p>
+
+    {{- with $data.roles }}
+    <div class="home-availability">
+      <span class="home-availability__dot" aria-hidden="true"></span>
+      <span class="home-availability__label">{{ $data.availability_label | default "Open to" }}</span>
+      <span class="home-availability__roles">
+        {{- range $index, $role := . -}}
+          {{- if $index }}<span class="home-availability__sep" aria-hidden="true">·</span>{{ end -}}
+          {{- $role -}}
+        {{- end -}}
+      </span>
+    </div>
+    {{- end }}
+
+    <div class="home-hero__actions">
+      {{- with index $social "linkedin" }}
+      <a class="home-button home-button--primary" href="{{ .url }}" target="_blank" rel="noopener noreferrer">{{ .cta | default "Connect on LinkedIn" }}<span class="home-button__icon" aria-hidden="true">↗</span></a>
+      {{- end }}
+      {{- with index $social "github" }}
+      <a class="home-button home-button--secondary" href="{{ .url }}" target="_blank" rel="noopener noreferrer">{{ .cta | default "See my work on GitHub" }}<span class="home-button__icon" aria-hidden="true">↗</span></a>
+      {{- end }}
+      {{- with index $social "topmate" }}
+      <a class="home-button home-button--tertiary" href="{{ .url }}" target="_blank" rel="noopener noreferrer">{{ .cta | default "Book a 1:1 on Topmate" }}<span class="home-button__icon" aria-hidden="true">↗</span></a>
+      {{- end }}
+    </div>
+
+    <div class="home-hero__socials">
+      <span class="home-hero__socials-label">Find me online</span>
+      {{ partial "social_icons.html" (dict "align" "start") }}
+    </div>
+
+    <p class="home-hero__explore"><a href="#knowledge-base">Explore the knowledge base<span aria-hidden="true"> ↓</span></a></p>
+    <p class="home-hero__currently">{{ $data.currently }}</p>
+  </div>
+
+  <div class="home-hero__portrait">
+    <img class="home-portrait" src="{{ $data.portrait | relURL }}" alt="{{ $data.portrait_alt }}" width="460" height="460" loading="eager" fetchpriority="high" decoding="async">
+  </div>
+</section>

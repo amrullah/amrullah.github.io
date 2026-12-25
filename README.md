@@ -93,9 +93,9 @@ update command above after cloning.
 - Inline highlights, code blocks, math, raw HTML and Logseq admonitions
 - Images, PDF links, YouTube embeds and the draw.io diagrams used by public
   pages
-- The current homepage book query as a generated static list. Other dynamic
-  query forms are not implemented and fail the build with an explicit error
-  rather than silently dropping content.
+- Supported Logseq query blocks, including the book query on public pages, as
+  generated static lists. Other dynamic query forms are not implemented and
+  fail the build with an explicit error rather than silently dropping content.
 - **Linked References** grouped by source page, showing the referencing block
   or property line from body links and page properties such as
   `type:: [[Book]]`, when both pages are public
@@ -103,6 +103,11 @@ update command above after cloning.
   parent page
 - Existing `/#/page/…` Logseq links: a small script on the home page redirects
   known public page names and aliases to their Hugo URLs
+- A hiring-focused homepage layout using `site/data/home.json`: availability,
+  CTA hierarchy, featured projects, Topmate testimonials and knowledge-base
+  entry points
+- Latest two YouTube videos, refreshed from the channel's public RSS feed on
+  each generator run, with a checked-in fallback if the feed is unavailable
 
 Graph view, flashcard review and live editing remain in Logseq. Static pages
 will not reproduce the interactive Logseq graph.
@@ -113,6 +118,7 @@ will not reproduce the interactive Logseq graph.
 | --- | --- |
 | `pages/`, `journals/`, `assets/`, `logseq/` | Logseq graph and its settings |
 | `site/hugo.yaml`, `site/layouts`, `site/assets` | Hugo configuration and site customisations |
+| `site/data/home.json` | Curated homepage projects, testimonials and profile copy |
 | `site/themes/PaperMod` | Pinned PaperMod theme submodule |
 | `tools/generate_site.py` | Logseq Markdown → Hugo content and redirects |
 | `tools/validate_site.py` | Publication-scope, link, search, sitemap and asset checks |

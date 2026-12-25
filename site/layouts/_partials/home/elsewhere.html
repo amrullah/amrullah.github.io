@@ -1,0 +1,10 @@
+<footer class="home-elsewhere" aria-labelledby="elsewhere-label">
+  <p class="home-kicker" id="elsewhere-label">Elsewhere</p>
+  <nav aria-label="Social profiles">
+    <ul class="home-elsewhere__links">
+      {{- range site.Params.socialIcons }}
+      <li><a href="{{ .url }}" target="_blank" rel="noopener noreferrer me">{{ .title | default .name }}</a></li>
+      {{- end }}
+    </ul>
+  </nav>
+</footer>
