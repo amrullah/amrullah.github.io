@@ -1,0 +1,92 @@
+:root {
+  --ls-primary-text-color: var(--primary);
+}
+
+.post-content {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.post-content div[style*="display: flex"] {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.post-content li:has(> h1, > h2, > h3, > h4, > h5, > h6),
+.post-content li:has(> aside.logseq-admonition) {
+  list-style: none;
+}
+
+.post-content mark {
+  padding: 0 0.08em;
+  border-radius: 2px;
+  background: rgba(255, 196, 0, 0.25);
+  color: inherit;
+}
+
+.post-content mjx-container[display="true"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.logseq-tag {
+  display: inline;
+  padding: 0.05em 0.35em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.86em;
+  text-decoration: none;
+}
+
+.logseq-pdf-link {
+  display: inline-block;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.logseq-admonition {
+  margin: 1rem 0;
+  padding: 0.7rem 0.9rem;
+  border-left: 3px solid var(--primary);
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.logseq-admonition__label {
+  margin: 0 0 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.logseq-admonition__body > :first-child {
+  margin-top: 0;
+}
+
+.logseq-admonition__body > :last-child {
+  margin-bottom: 0;
+}
+
+.post-backlinks {
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.post-backlinks h2 {
+  margin-top: 0;
+  font-size: 1.3rem;
+}
+
+.post-backlinks ul {
+  padding-left: 1.4rem;
+}
+
+.post-backlinks li {
+  margin: 0.35rem 0;
+}

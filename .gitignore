@@ -1,3 +1,15 @@
 logseq/bak/
 logseq/.recycle/
 assets/storages/logseq-terminal/history.json
+.DS_Store
+.artifacts/
+__pycache__/
+*.pyc
+site/.generated/
+site/.hugo_build.lock
+site/content/_index.md
+site/content/pages/
+site/public/
+site/resources/
+site/static/assets/
+site/static/legacy-redirect.js
