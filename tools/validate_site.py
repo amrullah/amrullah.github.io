@@ -7,6 +7,7 @@ import hashlib
 import json
 import posixpath
 import re
+import struct
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -58,10 +59,25 @@ class Collector(HTMLParser):
         self.home_hero_links: list[str] = []
         self.home_hero_buttons: list[tuple[str, str]] = []
         self._home_hero_depth = 0
+        self.meta_tags: list[dict[str, str]] = []
+        self.json_ld_blocks: list[str] = []
+        self._json_ld_parts: list[str] | None = None
+        self.preloaded_images: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key.lower(): value or "" for key, value in attrs}
         classes = values.get("class", "").split()
+        if tag == "meta":
+            self.meta_tags.append(values)
+        if tag == "script" and values.get("type", "").lower() == "application/ld+json":
+            self._json_ld_parts = []
+        if (
+            tag == "link"
+            and "preload" in values.get("rel", "").split()
+            and values.get("as") == "image"
+            and values.get("href")
+        ):
+            self.preloaded_images.add(values["href"])
         if values.get("id"):
             self.ids.add(values["id"])
         if tag == "section" and values.get("id"):
@@ -141,6 +157,8 @@ class Collector(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         self.all_text.append(data)
+        if self._json_ld_parts is not None:
+            self._json_ld_parts.append(data)
         if self._hierarchy_heading_parts is not None:
             self._hierarchy_heading_parts.append(data)
         if self._linked_reference_heading_parts is not None:
@@ -153,6 +171,9 @@ class Collector(HTMLParser):
             self._menu_label_parts.append(data)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "script" and self._json_ld_parts is not None:
+            self.json_ld_blocks.append("".join(self._json_ld_parts))
+            self._json_ld_parts = None
         if tag == "h2" and self._hierarchy_heading_parts is not None:
             self.hierarchy_headings.append(
                 " ".join("".join(self._hierarchy_heading_parts).split())
@@ -221,6 +242,13 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def png_dimensions(path: Path) -> tuple[int, int] | None:
+    header = path.read_bytes()[:24]
+    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return struct.unpack(">II", header[16:24])
 
 
 def main() -> int:
@@ -607,6 +635,93 @@ def main() -> int:
     check(
         all(link["url"] in home_refs for link in home_data["knowledge"]["links"]),
         "homepage links the knowledge-base entry points",
+    )
+
+    # Search metadata and social previews for the homepage.
+    seo = home_data["seo"]
+    home_raw = (PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    title_match = re.search(r"<title>(.*?)</title>", home_raw, re.S)
+    home_title = title_match.group(1).strip() if title_match else ""
+    check(home_title == seo["title"], f"homepage document title: {home_title!r}")
+    metas: dict[str, list[str]] = {}
+    for meta in home.meta_tags:
+        key = meta.get("property") or meta.get("name")
+        if key:
+            metas.setdefault(key, []).append(meta.get("content", ""))
+    check(
+        metas.get("og:title") == [seo["title"]]
+        and metas.get("twitter:title") == [seo["title"]],
+        "homepage social titles use the SEO title",
+    )
+    check(
+        set(metas.get("robots", [])) == {"index, follow", "max-image-preview:large"},
+        "homepage allows indexing and large image previews",
+    )
+    share_image_url = BASE + seo["share_image"]
+    check(metas.get("og:image") == [share_image_url], "homepage has the Open Graph share image")
+    check(
+        metas.get("twitter:image") == [share_image_url]
+        and metas.get("twitter:card") == ["summary_large_image"],
+        "homepage has the large Twitter/X share card",
+    )
+    check(
+        metas.get("og:image:type") == ["image/png"]
+        and metas.get("og:image:width") == [str(seo["share_image_width"])]
+        and metas.get("og:image:height") == [str(seo["share_image_height"])],
+        "homepage share image metadata has its type and dimensions",
+    )
+    check(
+        metas.get("og:image:alt") == [seo["share_image_alt"]]
+        and metas.get("twitter:image:alt") == [seo["share_image_alt"]],
+        "homepage share image has alt text",
+    )
+    share_image = PUBLIC_DIR / seo["share_image"].lstrip("/")
+    check(share_image.is_file(), "homepage share image exists in the public output")
+    share_dimensions = png_dimensions(share_image) if share_image.is_file() else None
+    check(
+        share_dimensions == (seo["share_image_width"], seo["share_image_height"]),
+        "homepage share image is a 1200x630 PNG",
+    )
+    check(avatar in home.preloaded_images, "homepage preloads the hero portrait")
+
+    check(len(home.json_ld_blocks) == 1, "homepage has one structured-data block")
+    try:
+        schema_doc = json.loads(home.json_ld_blocks[0]) if len(home.json_ld_blocks) == 1 else {}
+    except json.JSONDecodeError:
+        schema_doc = {}
+    graph = schema_doc.get("@graph", [])
+    graph_types = {item.get("@type") for item in graph}
+    check(
+        schema_doc.get("@context") == "https://schema.org"
+        and {"WebSite", "ProfilePage", "Person"} <= graph_types
+        and "Organization" not in graph_types,
+        "homepage structured data is a WebSite/ProfilePage/Person graph",
+    )
+    by_type = {item.get("@type"): item for item in graph}
+    person = by_type.get("Person", {})
+    profile = by_type.get("ProfilePage", {})
+    check(person.get("name") == "Amrullah Zunzunia", "Person schema has the correct name")
+    check(
+        person.get("jobTitle") == seo["job_title"]
+        and person.get("knowsAbout") == seo["knows_about"],
+        "Person schema states the role and areas of expertise",
+    )
+    check(
+        person.get("sameAs") == [
+            *expected_ctas,
+            "https://www.youtube.com/@sultan_of_oop",
+            "https://stackoverflow.com/users/amrullah-zunzunia",
+        ],
+        "Person schema connects every public profile",
+    )
+    check(
+        person.get("image", {}).get("url") == BASE + avatar,
+        "Person schema uses the local avatar as its image",
+    )
+    check(
+        profile.get("mainEntity", {}).get("@id") == person.get("@id")
+        and profile.get("name") == seo["title"],
+        "ProfilePage points to the Person and uses the SEO title",
     )
 
     # MathJax is loaded only on the page that was flagged as containing math.

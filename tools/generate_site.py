@@ -74,6 +74,15 @@ def load_home_page_name() -> str:
     return "Amrullah Zunzunia"
 
 
+def load_home_seo() -> dict[str, object]:
+    """Load the homepage's search-title and sharing-card metadata."""
+    data = json.loads((SITE_DIR / "data" / "home.json").read_text(encoding="utf-8"))
+    seo = data.get("seo", {})
+    if not isinstance(seo, dict):
+        raise ValueError("site/data/home.json: seo must be an object")
+    return seo
+
+
 def parse_page(raw: str) -> tuple[dict[str, str], str]:
     """Split leading Logseq page properties from the Markdown body."""
     lines = raw.splitlines()
@@ -806,7 +815,7 @@ class Converter:
                 add(alias, page.url, page)
         return routes
 
-    def write(self) -> None:
+    def write(self, home_seo: dict[str, object] | None = None) -> None:
         if GENERATED_PAGES_DIR.exists():
             shutil.rmtree(GENERATED_PAGES_DIR)
         GENERATED_PAGES_DIR.mkdir(parents=True)
@@ -837,6 +846,11 @@ class Converter:
                     and value.strip()
                 },
             }
+            if page.name == home_name and home_seo:
+                if home_seo.get("title"):
+                    front_matter["title"] = str(home_seo["title"])
+                if home_seo.get("share_image"):
+                    front_matter["images"] = [str(home_seo["share_image"])]
             if page.description:
                 front_matter["description"] = page.description
             if page.tags:
@@ -1009,7 +1023,7 @@ def main() -> int:
     load_git_dates(pages)
     converter = Converter(pages, home_name)
     converter.convert_all()
-    converter.write()
+    converter.write(home_seo=load_home_seo())
     youtube_source = update_youtube_data()
     print(
         f"Generated {len(converter.public_pages)} public pages; "

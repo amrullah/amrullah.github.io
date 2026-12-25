@@ -1,0 +1,9 @@
+{{- $seo := hugo.Data.home.seo -}}
+{{- $portrait := hugo.Data.home.hero.portrait -}}
+<meta name="robots" content="max-image-preview:large">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="{{ $seo.share_image_width }}">
+<meta property="og:image:height" content="{{ $seo.share_image_height }}">
+<meta property="og:image:alt" content="{{ $seo.share_image_alt }}">
+<meta name="twitter:image:alt" content="{{ $seo.share_image_alt }}">
+<link rel="preload" as="image" href="{{ $portrait | relURL }}" fetchpriority="high">
