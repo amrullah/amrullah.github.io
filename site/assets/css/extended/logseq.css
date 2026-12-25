@@ -72,21 +72,29 @@
   margin-bottom: 0;
 }
 
+.post-hierarchy,
 .post-backlinks {
   margin-top: 2.5rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--border);
 }
 
+.post-hierarchy + .post-backlinks {
+  margin-top: 1.5rem;
+}
+
+.post-hierarchy h2,
 .post-backlinks h2 {
   margin-top: 0;
   font-size: 1.3rem;
 }
 
+.post-hierarchy ul,
 .post-backlinks ul {
   padding-left: 1.4rem;
 }
 
+.post-hierarchy li,
 .post-backlinks li {
   margin: 0.35rem 0;
 }

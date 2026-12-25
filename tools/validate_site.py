@@ -31,6 +31,11 @@ class Collector(HTMLParser):
         self.article_classes: list[dict[str, str]] = []
         self.has_search_input = False
         self.has_mathjax = False
+        self.hierarchy_sections = 0
+        self.hierarchy_links: list[str] = []
+        self.hierarchy_headings: list[str] = []
+        self._aside_stack: list[bool] = []
+        self._hierarchy_heading_parts: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key.lower(): value or "" for key, value in attrs}
@@ -45,9 +50,31 @@ class Collector(HTMLParser):
             self.has_search_input = True
         if tag == "script" and "mathjax" in values.get("src", "").lower():
             self.has_mathjax = True
+        if tag == "aside":
+            is_hierarchy = "post-hierarchy" in values.get("class", "").split()
+            self._aside_stack.append(is_hierarchy)
+            if is_hierarchy:
+                self.hierarchy_sections += 1
+        if any(self._aside_stack) and tag == "a" and values.get("href"):
+            self.hierarchy_links.append(values["href"])
+        if any(self._aside_stack) and tag == "h2":
+            self._hierarchy_heading_parts = []
         for attr in ("href", "src"):
             if values.get(attr):
                 self.refs.append((tag, attr, values[attr]))
+
+    def handle_data(self, data: str) -> None:
+        if self._hierarchy_heading_parts is not None:
+            self._hierarchy_heading_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "h2" and self._hierarchy_heading_parts is not None:
+            self.hierarchy_headings.append(
+                " ".join("".join(self._hierarchy_heading_parts).split())
+            )
+            self._hierarchy_heading_parts = None
+        if tag == "aside" and self._aside_stack:
+            self._aside_stack.pop()
 
 
 def url_path_for_file(path: Path) -> str:
@@ -177,6 +204,39 @@ def main() -> int:
     check(len(search_entries) == len(non_home_urls), "search index has no duplicate entries")
     search_collector = parsed[PUBLIC_DIR / "search" / "index.html"]
     check(search_collector.has_search_input, "search page renders the search input")
+
+    # Every public parent lists its direct public children in a visible
+    # Hierarchy section, and no other page gets a spurious one.
+    by_name = {page["name"]: page for page in public_pages}
+    expected_children: dict[str, set[str]] = {}
+    for child in public_pages:
+        if "/" not in child["name"]:
+            continue
+        parent = by_name.get(child["name"].rsplit("/", 1)[0])
+        if parent:
+            expected_children.setdefault(parent["url"], set()).add(child["url"])
+    for page in public_pages:
+        url = page["url"]
+        expected = expected_children.get(url, set())
+        relative = url.strip("/")
+        path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
+        collector = parsed[path]
+        actual = set(collector.hierarchy_links)
+        check(
+            collector.hierarchy_sections == (1 if expected else 0),
+            f"hierarchy section presence for {url}: expected {bool(expected)}, "
+            f"got {collector.hierarchy_sections}",
+        )
+        if expected:
+            check(
+                collector.hierarchy_headings == ["Hierarchy"],
+                f"hierarchy heading for {url}: {collector.hierarchy_headings}",
+            )
+            check(
+                actual == expected and len(collector.hierarchy_links) == len(expected),
+                f"hierarchy children for {url}: missing={sorted(expected - actual)} "
+                f"extra={sorted(actual - expected)}",
+            )
 
     # Sitemap is limited to generated pages (and taxonomy/list pages), never
     # pages outside the public allowlist.

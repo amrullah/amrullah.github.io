@@ -81,6 +81,8 @@ update command above after cloning.
   query forms are not implemented and fail the build with an explicit error
   rather than silently dropping content.
 - Backlinks generated from links between public pages
+- Immediate public child pages listed in a **Hierarchy** section on their
+  parent page
 - Existing `/#/page/…` Logseq links: a small script on the home page redirects
   known public page names and aliases to their Hugo URLs
 
