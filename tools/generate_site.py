@@ -642,6 +642,9 @@ class Converter:
             if page.name == self.home_name:
                 page.url = "/"
 
+        for page in self.public_pages:
+            self.collect_property_references(page)
+
         by_name = {page.name: page for page in self.public_pages}
         for source in self.public_pages:
             for target_name in source.referenced_pages:
@@ -652,6 +655,35 @@ class Converter:
             unique = {(b["title"], b["url"]): b for b in page.backlinks}
             page.backlinks = [unique[key] for key in sorted(unique)]
         self.build_hierarchy()
+
+    def collect_property_references(self, page: Page) -> None:
+        """Count public-page references made through Logseq properties.
+
+        Page properties such as ``type:: [[Book]]`` and block properties are
+        references in Logseq even though they are not part of rendered body
+        text.  They therefore belong in the target page's Linked References.
+        """
+        lines = page.body.splitlines()
+        protected = code_protection(lines)
+        values = [
+            (key, value)
+            for key, value in page.properties.items()
+            if key not in {"alias", "public", "filters"}
+        ]
+        for index, line in enumerate(lines):
+            if protected[index]:
+                continue
+            if BLOCK_PROPERTY_RE.match(line) and "::" in line:
+                key, value = line.split("::", 1)
+                key = key.strip().split(".")[-1].lower()
+                if key not in {"alias", "public", "filters"}:
+                    values.append((key, value))
+        for key, value in values:
+            for match in WIKI_LINK_RE.finditer(value):
+                target_name = match.group(1).split("|", 1)[0].strip()
+                target = self.resolve(target_name)
+                if target and target.public and target is not page:
+                    page.referenced_pages.add(target.name)
 
     def build_hierarchy(self) -> None:
         """List immediate public children under their public namespace parent."""
@@ -762,6 +794,7 @@ class Converter:
                     "date": page.date,
                     "lastmod": page.lastmod,
                     "hierarchy_children": page.hierarchy_children,
+                    "backlinks": page.backlinks,
                 }
                 for page in sorted(self.public_pages, key=lambda p: p.name.casefold())
             ],

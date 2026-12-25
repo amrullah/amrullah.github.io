@@ -6,11 +6,14 @@ from __future__ import annotations
 import hashlib
 import json
 import posixpath
+import re
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
+
+import generate_site
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +39,11 @@ class Collector(HTMLParser):
         self.hierarchy_headings: list[str] = []
         self._aside_stack: list[bool] = []
         self._hierarchy_heading_parts: list[str] | None = None
+        self.linked_reference_sections = 0
+        self.linked_reference_links: list[str] = []
+        self.linked_reference_headings: list[str] = []
+        self._linked_reference_stack: list[bool] = []
+        self._linked_reference_heading_parts: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key.lower(): value or "" for key, value in attrs}
@@ -52,13 +60,21 @@ class Collector(HTMLParser):
             self.has_mathjax = True
         if tag == "aside":
             is_hierarchy = "post-hierarchy" in values.get("class", "").split()
+            is_linked_references = "post-backlinks" in values.get("class", "").split()
             self._aside_stack.append(is_hierarchy)
+            self._linked_reference_stack.append(is_linked_references)
             if is_hierarchy:
                 self.hierarchy_sections += 1
+            if is_linked_references:
+                self.linked_reference_sections += 1
         if any(self._aside_stack) and tag == "a" and values.get("href"):
             self.hierarchy_links.append(values["href"])
+        if any(self._linked_reference_stack) and tag == "a" and values.get("href"):
+            self.linked_reference_links.append(values["href"])
         if any(self._aside_stack) and tag == "h2":
             self._hierarchy_heading_parts = []
+        if any(self._linked_reference_stack) and tag == "h2":
+            self._linked_reference_heading_parts = []
         for attr in ("href", "src"):
             if values.get(attr):
                 self.refs.append((tag, attr, values[attr]))
@@ -66,6 +82,8 @@ class Collector(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._hierarchy_heading_parts is not None:
             self._hierarchy_heading_parts.append(data)
+        if self._linked_reference_heading_parts is not None:
+            self._linked_reference_heading_parts.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "h2" and self._hierarchy_heading_parts is not None:
@@ -73,8 +91,15 @@ class Collector(HTMLParser):
                 " ".join("".join(self._hierarchy_heading_parts).split())
             )
             self._hierarchy_heading_parts = None
+        if tag == "h2" and self._linked_reference_heading_parts is not None:
+            self.linked_reference_headings.append(
+                " ".join("".join(self._linked_reference_heading_parts).split())
+            )
+            self._linked_reference_heading_parts = None
         if tag == "aside" and self._aside_stack:
             self._aside_stack.pop()
+        if tag == "aside" and self._linked_reference_stack:
+            self._linked_reference_stack.pop()
 
 
 def url_path_for_file(path: Path) -> str:
@@ -237,6 +262,68 @@ def main() -> int:
                 f"hierarchy children for {url}: missing={sorted(expected - actual)} "
                 f"extra={sorted(actual - expected)}",
             )
+
+    # Linked References shows every source page recorded by the generator,
+    # under the Logseq-compatible heading, and no page without references gets
+    # an empty section.
+    for page in public_pages:
+        url = page["url"]
+        expected_references = {item["url"] for item in page.get("backlinks", [])}
+        relative = url.strip("/")
+        path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
+        collector = parsed[path]
+        actual = set(collector.linked_reference_links)
+        check(
+            collector.linked_reference_sections == (1 if expected_references else 0),
+            f"linked references section presence for {url}",
+        )
+        if expected_references:
+            check(
+                collector.linked_reference_headings == ["Linked References"],
+                f"linked references heading for {url}: {collector.linked_reference_headings}",
+            )
+            check(
+                actual == expected_references
+                and len(collector.linked_reference_links) == len(expected_references),
+                f"linked references for {url}: missing={sorted(expected_references - actual)} "
+                f"extra={sorted(actual - expected_references)}",
+            )
+            check(
+                expected_references <= public_urls,
+                f"linked references for {url} target only public pages",
+            )
+
+    # Independently verify the property-backed references that Logseq calls
+    # Linked References.  Every public ``type:: [[...]]``, ``tags:: [[...]]``,
+    # etc. must show its source on the target page.
+    source_pages = generate_site.load_pages()
+    source_home = generate_site.load_home_page_name()
+    generate_site.assign_urls(source_pages, source_home)
+    source_public = [page for page in source_pages if page.public]
+    source_by_name = {page.name.casefold(): page for page in source_pages}
+    source_aliases = {}
+    for page in source_pages:
+        for alias in generate_site.split_values(page.properties.get("alias", "")):
+            source_aliases[alias.casefold()] = page
+    expected_property_references: dict[str, set[str]] = {}
+    for source in source_public:
+        for key, value in source.properties.items():
+            if key in {"alias", "public", "filters"}:
+                continue
+            for match in re.finditer(r"\[\[([^\]]+)\]\]", value):
+                name = match.group(1).split("|", 1)[0].strip()
+                target = source_by_name.get(name.casefold()) or source_aliases.get(name.casefold())
+                if target and target.public and target is not source:
+                    expected_property_references.setdefault(target.url, set()).add(source.url)
+    for target_url, expected_sources in expected_property_references.items():
+        relative = target_url.strip("/")
+        path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
+        actual_sources = set(parsed[path].linked_reference_links)
+        check(
+            expected_sources <= actual_sources,
+            f"property-backed Linked References for {target_url}: "
+            f"missing={sorted(expected_sources - actual_sources)}",
+        )
 
     # Sitemap is limited to generated pages (and taxonomy/list pages), never
     # pages outside the public allowlist.
