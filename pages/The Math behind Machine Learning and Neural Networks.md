@@ -108,7 +108,6 @@ tags:: LLM, ML
           np.linalg.norm(a)
           ```
     - Dot Product
-      collapsed:: true
         - Used extensively in [[ML]]
         - $$
           \vec{a} = \begin{bmatrix} 2 & 3 & 4 \end{bmatrix} \quad \vec{b} = \begin{bmatrix} 1 & 5 & -2 \end{bmatrix} \\[10pt]

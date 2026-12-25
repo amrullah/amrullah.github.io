@@ -8,6 +8,7 @@ alias:: me
             - [[Adobe]], [[Pharmeasy]], [[OLX People]], [[Wadi]]
     - Some interesting things I have built outside of work:
         - [[General Hyper-elegant Object Design Aphorisms]]
+        - [[Marketing Automations]]
         -
 - Socials:
     - LinkedIn: [Amrullah Zunzunia | LinkedIn](https://www.linkedin.com/in/amrullah-zunzunia/)

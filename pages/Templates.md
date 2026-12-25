@@ -128,6 +128,11 @@ exclude-from-graph-view:: true
   alias::
   tags::
   template:: Company Details
+- filters:: {"templates" false}
+  type:: [[project]] 
+  alias::
+  tags::
+  template:: Project Details
 - public:: true
   filters:: {"templates" false}
   title:: 
