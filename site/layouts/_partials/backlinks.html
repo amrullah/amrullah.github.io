@@ -1,10 +1,18 @@
-{{- with .Params.backlinks }}
+{{- $page := .Page -}}
+{{- with .Params.linked_references }}
 <aside class="post-backlinks" aria-labelledby="linked-references-heading">
   <h2 id="linked-references-heading">Linked References</h2>
-  <ul>
+  <div class="linked-reference-list">
     {{- range . }}
-    <li><a href="{{ .url }}">{{ .title }}</a></li>
+    <section class="linked-reference">
+      <h3 class="linked-reference__title"><a href="{{ .url }}">{{ .title }}</a></h3>
+      <ul class="linked-reference__contexts">
+        {{- range .contexts }}
+        <li class="linked-reference__context linked-reference__context--{{ .kind }}"><div class="linked-reference__context-body">{{ $page.RenderString .markdown }}</div></li>
+        {{- end }}
+      </ul>
+    </section>
     {{- end }}
-  </ul>
+  </div>
 </aside>
 {{- end }}
