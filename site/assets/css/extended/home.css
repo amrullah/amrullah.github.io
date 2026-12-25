@@ -163,6 +163,8 @@ body:has(.home-page) .main {
 .home-button:focus-visible,
 .home-hero__explore a:focus-visible,
 .home-section__link:focus-visible,
+.home-project__title a:focus-visible,
+.home-project__link:focus-visible,
 .home-knowledge__card:focus-visible,
 .home-video:focus-visible,
 .home-elsewhere a:focus-visible {
