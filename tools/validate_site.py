@@ -44,6 +44,10 @@ class Collector(HTMLParser):
         self.linked_reference_headings: list[str] = []
         self._linked_reference_stack: list[bool] = []
         self._linked_reference_heading_parts: list[str] | None = None
+        self.menu_items: list[tuple[str, str]] = []
+        self._menu_depth = 0
+        self._menu_href: str | None = None
+        self._menu_label_parts: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key.lower(): value or "" for key, value in attrs}
@@ -75,6 +79,13 @@ class Collector(HTMLParser):
             self._hierarchy_heading_parts = []
         if any(self._linked_reference_stack) and tag == "h2":
             self._linked_reference_heading_parts = []
+        if tag == "ul" and values.get("id") == "menu":
+            self._menu_depth = 1
+        elif tag == "ul" and self._menu_depth:
+            self._menu_depth += 1
+        if self._menu_depth and tag == "a":
+            self._menu_href = values.get("href")
+            self._menu_label_parts = []
         for attr in ("href", "src"):
             if values.get(attr):
                 self.refs.append((tag, attr, values[attr]))
@@ -84,6 +95,8 @@ class Collector(HTMLParser):
             self._hierarchy_heading_parts.append(data)
         if self._linked_reference_heading_parts is not None:
             self._linked_reference_heading_parts.append(data)
+        if self._menu_label_parts is not None:
+            self._menu_label_parts.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "h2" and self._hierarchy_heading_parts is not None:
@@ -100,6 +113,17 @@ class Collector(HTMLParser):
             self._aside_stack.pop()
         if tag == "aside" and self._linked_reference_stack:
             self._linked_reference_stack.pop()
+        if tag == "a" and self._menu_label_parts is not None:
+            self.menu_items.append(
+                (
+                    " ".join("".join(self._menu_label_parts).split()),
+                    self._menu_href or "",
+                )
+            )
+            self._menu_href = None
+            self._menu_label_parts = None
+        if tag == "ul" and self._menu_depth:
+            self._menu_depth -= 1
 
 
 def url_path_for_file(path: Path) -> str:
@@ -363,6 +387,18 @@ def main() -> int:
     # paths used for static assets and favicons exist.
     home = parsed[PUBLIC_DIR / "index.html"]
     check(home.canonicals and home.canonicals[0].rstrip("/") == BASE, "homepage canonical is the site root")
+    expected_menu = [
+        ("Knowledge Acquisitions", "/pages/knowledge-acquisitions/"),
+        ("Books", "/pages/books/"),
+        ("Portals", "/pages/portals/"),
+        ("Tags", "/tags/"),
+        ("Archive", "/archives/"),
+        ("Search", "/search/"),
+    ]
+    actual_menu = [
+        (label, urllib.parse.urlsplit(href).path) for label, href in home.menu_items
+    ]
+    check(actual_menu == expected_menu, f"top navigation order: {actual_menu}")
     for icon in ("favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png"):
         check((PUBLIC_DIR / icon).is_file(), f"site icon exists: {icon}")
 

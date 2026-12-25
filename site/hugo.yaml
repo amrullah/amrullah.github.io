@@ -25,27 +25,35 @@ outputs:
 
 menu:
   main:
-    - name: "Portals"
-      url: "/pages/portals/"
+    - name: "Knowledge Acquisitions"
+      url: "/pages/knowledge-acquisitions/"
       weight: 10
     - name: "Books"
       url: "/pages/books/"
       weight: 20
-    - name: "Archive"
-      url: "/archives/"
+    - name: "Portals"
+      url: "/pages/portals/"
       weight: 30
     - name: "Tags"
       url: "/tags/"
       weight: 40
+    - name: "Archive"
+      url: "/archives/"
+      weight: 50
     - name: "Search"
       url: "/search/"
-      weight: 50
+      weight: 60
 
 params:
   env: "production"
   description: "Personal website and knowledge base of Amrullah Zunzunia."
   author: "Amrullah Zunzunia"
   defaultTheme: "auto"
+  assets:
+    favicon: "/favicon.ico?v=2"
+    favicon16x16: "/favicon-16x16.png?v=2"
+    favicon32x32: "/favicon-32x32.png?v=2"
+    apple_touch_icon: "/apple-touch-icon.png?v=2"
   ShowReadingTime: true
   ShowBreadCrumbs: true
   ShowCodeCopyButtons: true
