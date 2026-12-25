@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import unicodedata
 import urllib.parse
 from dataclasses import dataclass, field
@@ -140,9 +141,9 @@ class Page:
     tags: list[str] = field(default_factory=list)
     description: str = ""
     converted_body: str = ""
-    referenced_pages: set[str] = field(default_factory=set)
     math: bool = False
-    backlinks: list[dict[str, str]] = field(default_factory=list)
+    linked_references: list[dict[str, object]] = field(default_factory=list)
+    reference_contexts: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     hierarchy_children: list[dict[str, str]] = field(default_factory=list)
 
     @property
@@ -290,8 +291,8 @@ def math_protection(lines: list[str], code_lines: list[bool]) -> list[bool]:
     return protected
 
 
-def find_blocks(page: Page) -> list[Block]:
-    lines = page.body.splitlines()
+def find_blocks(page: Page, body: str | None = None) -> list[Block]:
+    lines = (page.body if body is None else body).splitlines()
     protected = code_protection(lines)
     blocks: list[Block] = []
     for index, line in enumerate(lines):
@@ -303,6 +304,35 @@ def find_blocks(page: Page) -> list[Block]:
                 Block(page=page, start=index, indent=len(match.group(1)), content=match.group(2) or "")
             )
     return blocks
+
+
+def context_blocks(body: str) -> list[str]:
+    """Return the Markdown of each logical Logseq block in converted content.
+
+    Unlike ``find_blocks``, this includes a child block whose first line opens
+    a fenced code block, so it also marks the boundary where the parent's own
+    content ends.
+    """
+    lines = body.splitlines()
+    protected = code_protection(lines)
+    starts: list[int] = []
+    for index, line in enumerate(lines):
+        if not BLOCK_START_RE.match(line):
+            continue
+        if protected[index] and index > 0 and protected[index - 1]:
+            continue
+        starts.append(index)
+    snippets: list[str] = []
+    for position, start in enumerate(starts):
+        end = starts[position + 1] if position + 1 < len(starts) else len(lines)
+        first = BLOCK_START_RE.match(lines[start]).group(2) or ""
+        rest = textwrap.dedent("\n".join(lines[start + 1 : end])).strip("\n")
+        snippet = first.strip()
+        if rest.strip():
+            snippet = snippet + ("\n" if snippet else "") + rest
+        if snippet.strip():
+            snippets.append(snippet.strip())
+    return snippets
 
 
 def block_own_text(page: Page, block: Block, lines: list[str], protected: list[bool]) -> str:
@@ -434,6 +464,7 @@ class Converter:
         self.home_name = home_name
         self.public_pages = [p for p in pages if p.public]
         self.by_name = {p.name.casefold(): p for p in pages}
+        self.by_url = {p.url: p for p in self.public_pages}
         self.aliases: dict[str, Page] = {}
         for page in pages:
             for alias in split_values(page.properties.get("alias", "")):
@@ -470,7 +501,6 @@ class Converter:
 
     def page_anchor(self, target: Page, label: str, css_class: str) -> str:
         assert self.current is not None
-        self.current.referenced_pages.add(target.name)
         href = html.escape(target.url, quote=True)
         return f'<a class="{css_class}" href="{href}">{html.escape(label)}</a>'
 
@@ -585,7 +615,6 @@ class Converter:
 
     def convert_page(self, page: Page) -> str:
         self.current = page
-        page.referenced_pages = set()
         raw_lines = page.body.splitlines()
         code_lines = code_protection(raw_lines)
         math_lines = math_protection(raw_lines, code_lines)
@@ -642,48 +671,88 @@ class Converter:
             if page.name == self.home_name:
                 page.url = "/"
 
-        for page in self.public_pages:
-            self.collect_property_references(page)
-
-        by_name = {page.name: page for page in self.public_pages}
+        grouped: dict[str, list[dict[str, object]]] = {}
         for source in self.public_pages:
-            for target_name in source.referenced_pages:
-                target = by_name.get(target_name)
-                if target and target is not source:
-                    target.backlinks.append({"title": source.title, "url": source.url})
+            self.collect_reference_contexts(source)
+            for target_name, contexts in source.reference_contexts.items():
+                grouped.setdefault(target_name, []).append(
+                    {"title": source.title, "url": source.url, "contexts": contexts}
+                )
         for page in self.public_pages:
-            unique = {(b["title"], b["url"]): b for b in page.backlinks}
-            page.backlinks = [unique[key] for key in sorted(unique)]
+            page.linked_references = sorted(
+                grouped.get(page.name, []),
+                key=lambda group: (str(group["title"]).casefold(), str(group["url"])),
+            )
         self.build_hierarchy()
 
-    def collect_property_references(self, page: Page) -> None:
-        """Count public-page references made through Logseq properties.
+    def targets_in_markdown(self, markdown: str) -> list[Page]:
+        """Find public pages linked by generated page/tag anchors."""
+        targets: list[Page] = []
+        seen: set[str] = set()
+        for match in re.finditer(
+            r'<a class="(?:logseq-page-link|logseq-tag)" href="([^"]+)">', markdown
+        ):
+            href = html.unescape(match.group(1))
+            target = self.by_url.get(urllib.parse.urlsplit(href).path)
+            if target and target.public and target is not self.current and target.name not in seen:
+                targets.append(target)
+                seen.add(target.name)
+        return targets
 
-        Page properties such as ``type:: [[Book]]`` and block properties are
-        references in Logseq even though they are not part of rendered body
-        text.  They therefore belong in the target page's Linked References.
-        """
-        lines = page.body.splitlines()
-        protected = code_protection(lines)
-        values = [
-            (key, value)
-            for key, value in page.properties.items()
-            if key not in {"alias", "public", "filters"}
-        ]
-        for index, line in enumerate(lines):
-            if protected[index]:
+    def add_reference_context(
+        self,
+        contexts: dict[str, list[dict[str, str]]],
+        target: Page,
+        markdown: str,
+        kind: str,
+    ) -> None:
+        contexts.setdefault(target.name, []).append({"kind": kind, "markdown": markdown})
+
+    def collect_reference_contexts(self, page: Page) -> None:
+        """Capture the blocks/properties that mention each public target page."""
+        self.current = page
+        contexts: dict[str, list[dict[str, str]]] = {}
+
+        # Page properties come first, in source order.
+        for key, value in page.properties.items():
+            if key in {"alias", "public", "filters"} or "[[" not in value:
                 continue
-            if BLOCK_PROPERTY_RE.match(line) and "::" in line:
-                key, value = line.split("::", 1)
-                key = key.strip().split(".")[-1].lower()
-                if key not in {"alias", "public", "filters"}:
-                    values.append((key, value))
-        for key, value in values:
-            for match in WIKI_LINK_RE.finditer(value):
-                target_name = match.group(1).split("|", 1)[0].strip()
-                target = self.resolve(target_name)
-                if target and target.public and target is not page:
-                    page.referenced_pages.add(target.name)
+            rendered = self.convert_fragment_lines(value).strip()
+            targets = self.targets_in_markdown(rendered)
+            if not targets:
+                continue
+            snippet = f"**{html.escape(key)}:** {rendered}"
+            for target in targets:
+                self.add_reference_context(contexts, target, snippet, "property")
+
+        # Block properties are not rendered in the page body, but Logseq still
+        # includes them as Linked References.
+        raw_lines = page.body.splitlines()
+        raw_protected = code_protection(raw_lines)
+        for index, line in enumerate(raw_lines):
+            if raw_protected[index] or not BLOCK_PROPERTY_RE.match(line) or "::" not in line:
+                continue
+            raw_key, value = line.split("::", 1)
+            key = raw_key.strip().split(".")[-1].lower()
+            if key in {"alias", "public", "filters"} or "[[" not in value:
+                continue
+            rendered = self.convert_fragment_lines(value.strip()).strip()
+            targets = self.targets_in_markdown(rendered)
+            if not targets:
+                continue
+            snippet = f"**{html.escape(key)}:** {rendered}"
+            for target in targets:
+                self.add_reference_context(contexts, target, snippet, "property")
+
+        # Body snippets use the already-converted block text.  Capturing only
+        # the block that contains the link avoids repeating the whole page.
+        for snippet in context_blocks(page.converted_body):
+            snippet = re.sub(r"^#{1,6}[ \t]+", "", snippet, count=1)
+            targets = self.targets_in_markdown(snippet)
+            for target in targets:
+                self.add_reference_context(contexts, target, snippet, "block")
+
+        page.reference_contexts = contexts
 
     def build_hierarchy(self) -> None:
         """List immediate public children under their public namespace parent."""
@@ -763,8 +832,8 @@ class Converter:
                 front_matter["description"] = page.description
             if page.tags:
                 front_matter["tags"] = page.tags
-            if page.backlinks:
-                front_matter["backlinks"] = page.backlinks
+            if page.linked_references:
+                front_matter["linked_references"] = page.linked_references
             if page.hierarchy_children:
                 front_matter["hierarchy_children"] = page.hierarchy_children
             if page.math:
@@ -794,7 +863,7 @@ class Converter:
                     "date": page.date,
                     "lastmod": page.lastmod,
                     "hierarchy_children": page.hierarchy_children,
-                    "backlinks": page.backlinks,
+                    "linked_references": page.linked_references,
                 }
                 for page in sorted(self.public_pages, key=lambda p: p.name.casefold())
             ],

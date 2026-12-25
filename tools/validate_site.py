@@ -40,10 +40,15 @@ class Collector(HTMLParser):
         self._aside_stack: list[bool] = []
         self._hierarchy_heading_parts: list[str] | None = None
         self.linked_reference_sections = 0
-        self.linked_reference_links: list[str] = []
+        self.linked_reference_groups: list[dict[str, object]] = []
         self.linked_reference_headings: list[str] = []
         self._linked_reference_stack: list[bool] = []
         self._linked_reference_heading_parts: list[str] | None = None
+        self._linked_group: dict[str, object] | None = None
+        self._linked_group_title_parts: list[str] | None = None
+        self._linked_group_title_url: str | None = None
+        self._linked_context: dict[str, object] | None = None
+        self._linked_context_depth = 0
         self.menu_items: list[tuple[str, str]] = []
         self._menu_depth = 0
         self._menu_href: str | None = None
@@ -73,12 +78,37 @@ class Collector(HTMLParser):
                 self.linked_reference_sections += 1
         if any(self._aside_stack) and tag == "a" and values.get("href"):
             self.hierarchy_links.append(values["href"])
-        if any(self._linked_reference_stack) and tag == "a" and values.get("href"):
-            self.linked_reference_links.append(values["href"])
         if any(self._aside_stack) and tag == "h2":
             self._hierarchy_heading_parts = []
-        if any(self._linked_reference_stack) and tag == "h2":
+        if (
+            any(self._linked_reference_stack)
+            and self._linked_group is None
+            and tag == "h2"
+        ):
             self._linked_reference_heading_parts = []
+        if (
+            any(self._linked_reference_stack)
+            and tag == "section"
+            and "linked-reference" in values.get("class", "").split()
+        ):
+            self._linked_group = {"title": "", "url": "", "contexts": []}
+        if self._linked_group is not None and self._linked_context is None and tag == "h3":
+            self._linked_group_title_parts = []
+            self._linked_group_title_url = None
+        if self._linked_group_title_parts is not None and tag == "a" and values.get("href"):
+            self._linked_group_title_url = values["href"]
+        if (
+            self._linked_group is not None
+            and tag == "li"
+            and "linked-reference__context" in values.get("class", "").split()
+        ):
+            self._linked_context = {"text": [], "links": []}
+            self._linked_context_depth = 0
+        if self._linked_context is not None:
+            if tag == "li":
+                self._linked_context_depth += 1
+            if tag == "a" and values.get("href"):
+                self._linked_context["links"].append(values["href"])
         if tag == "ul" and values.get("id") == "menu":
             self._menu_depth = 1
         elif tag == "ul" and self._menu_depth:
@@ -95,6 +125,10 @@ class Collector(HTMLParser):
             self._hierarchy_heading_parts.append(data)
         if self._linked_reference_heading_parts is not None:
             self._linked_reference_heading_parts.append(data)
+        if self._linked_group_title_parts is not None:
+            self._linked_group_title_parts.append(data)
+        if self._linked_context is not None:
+            self._linked_context["text"].append(data)
         if self._menu_label_parts is not None:
             self._menu_label_parts.append(data)
 
@@ -109,6 +143,30 @@ class Collector(HTMLParser):
                 " ".join("".join(self._linked_reference_heading_parts).split())
             )
             self._linked_reference_heading_parts = None
+        if tag == "h3" and self._linked_group_title_parts is not None:
+            assert self._linked_group is not None
+            self._linked_group["title"] = " ".join(
+                "".join(self._linked_group_title_parts).split()
+            )
+            self._linked_group["url"] = self._linked_group_title_url or ""
+            self._linked_group_title_parts = None
+            self._linked_group_title_url = None
+        if tag == "li" and self._linked_context is not None:
+            self._linked_context_depth -= 1
+            if self._linked_context_depth == 0:
+                assert self._linked_group is not None
+                contexts = self._linked_group["contexts"]
+                assert isinstance(contexts, list)
+                contexts.append(
+                    {
+                        "text": " ".join("".join(self._linked_context["text"]).split()),
+                        "links": list(self._linked_context["links"]),
+                    }
+                )
+                self._linked_context = None
+        if tag == "section" and self._linked_group is not None and self._linked_context is None:
+            self.linked_reference_groups.append(self._linked_group)
+            self._linked_group = None
         if tag == "aside" and self._aside_stack:
             self._aside_stack.pop()
         if tag == "aside" and self._linked_reference_stack:
@@ -287,35 +345,59 @@ def main() -> int:
                 f"extra={sorted(actual - expected)}",
             )
 
-    # Linked References shows every source page recorded by the generator,
-    # under the Logseq-compatible heading, and no page without references gets
-    # an empty section.
+    # Linked References is grouped by source page. Each group has an H3 source
+    # heading and the exact referencing blocks/properties beneath it.
     for page in public_pages:
         url = page["url"]
-        expected_references = {item["url"] for item in page.get("backlinks", [])}
+        expected_groups = page.get("linked_references", [])
         relative = url.strip("/")
         path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
         collector = parsed[path]
-        actual = set(collector.linked_reference_links)
         check(
-            collector.linked_reference_sections == (1 if expected_references else 0),
+            collector.linked_reference_sections == (1 if expected_groups else 0),
             f"linked references section presence for {url}",
         )
-        if expected_references:
+        if expected_groups:
             check(
                 collector.linked_reference_headings == ["Linked References"],
                 f"linked references heading for {url}: {collector.linked_reference_headings}",
             )
             check(
-                actual == expected_references
-                and len(collector.linked_reference_links) == len(expected_references),
-                f"linked references for {url}: missing={sorted(expected_references - actual)} "
-                f"extra={sorted(actual - expected_references)}",
+                len(collector.linked_reference_groups) == len(expected_groups),
+                f"linked reference group count for {url}: "
+                f"{len(collector.linked_reference_groups)} != {len(expected_groups)}",
             )
-            check(
-                expected_references <= public_urls,
-                f"linked references for {url} target only public pages",
-            )
+            expected_sources = [group["url"] for group in expected_groups]
+            actual_sources = [group["url"] for group in collector.linked_reference_groups]
+            check(actual_sources == expected_sources, f"linked reference source pages for {url}")
+            for expected_group, actual_group in zip(
+                expected_groups, collector.linked_reference_groups
+            ):
+                check(
+                    actual_group["title"] == expected_group["title"],
+                    f"linked reference H3 title for {url}: "
+                    f"{actual_group['title']!r} != {expected_group['title']!r}",
+                )
+                contexts = actual_group["contexts"]
+                assert isinstance(contexts, list)
+                check(
+                    len(contexts) == len(expected_group["contexts"]),
+                    f"linked reference context count for {url} / {expected_group['title']}",
+                )
+                for context in contexts:
+                    assert isinstance(context, dict)
+                    check(bool(context["text"]), f"linked reference context text for {url}")
+                    linked_paths = {
+                        urllib.parse.urlsplit(link).path for link in context["links"]
+                    }
+                    check(
+                        url in linked_paths,
+                        f"linked reference context links back to {url}",
+                    )
+                check(
+                    expected_group["url"] in public_urls,
+                    f"linked reference source page is public for {url}",
+                )
 
     # Independently verify the property-backed references that Logseq calls
     # Linked References.  Every public ``type:: [[...]]``, ``tags:: [[...]]``,
@@ -342,7 +424,9 @@ def main() -> int:
     for target_url, expected_sources in expected_property_references.items():
         relative = target_url.strip("/")
         path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
-        actual_sources = set(parsed[path].linked_reference_links)
+        actual_sources = {
+            group["url"] for group in parsed[path].linked_reference_groups
+        }
         check(
             expected_sources <= actual_sources,
             f"property-backed Linked References for {target_url}: "

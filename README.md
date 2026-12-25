@@ -80,8 +80,9 @@ update command above after cloning.
 - The current homepage book query as a generated static list. Other dynamic
   query forms are not implemented and fail the build with an explicit error
   rather than silently dropping content.
-- **Linked References** generated from body links and page properties, such
-  as `type:: [[Book]]`, when both pages are public
+- **Linked References** grouped by source page, showing the referencing block
+  or property line from body links and page properties such as
+  `type:: [[Book]]`, when both pages are public
 - Immediate public child pages listed in a **Hierarchy** section on their
   parent page
 - Existing `/#/page/…` Logseq links: a small script on the home page redirects
