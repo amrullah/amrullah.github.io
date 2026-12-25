@@ -172,9 +172,9 @@
     "intro": "I write down what I learn across backend engineering, system design and AI. Start with the entry points below.",
     "links": [
       {
-        "title": "Portals",
-        "description": "The guided entry point to collections, subjects and notes.",
-        "url": "/pages/portals/"
+        "title": "Graph",
+        "description": "Explore connections between notes, collections and ideas across the knowledge base.",
+        "url": "/graph/"
       },
       {
         "title": "Knowledge Acquisitions",

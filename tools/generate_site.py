@@ -34,6 +34,7 @@ CONTENT_DIR = SITE_DIR / "content"
 GENERATED_PAGES_DIR = CONTENT_DIR / "pages"
 GENERATED_ASSETS_DIR = SITE_DIR / "static" / "assets"
 GENERATED_DIR = SITE_DIR / ".generated"
+GRAPH_DATA = SITE_DIR / "static" / "graph.json"
 LEGACY_SCRIPT = SITE_DIR / "static" / "legacy-redirect.js"
 YOUTUBE_DATA = SITE_DIR / "data" / "youtube.json"
 YOUTUBE_FALLBACK = SITE_DIR / "data" / "youtube-fallback.json"
@@ -793,6 +794,48 @@ class Converter:
                 ]
             )
 
+    def build_graph(self) -> dict[str, object]:
+        """Build the page-level graph from references already resolved for the site."""
+        by_name = {page.name: page for page in self.public_pages}
+        outgoing = {page.name: 0 for page in self.public_pages}
+        incoming = {page.name: 0 for page in self.public_pages}
+        edges: list[dict[str, object]] = []
+
+        for source in self.public_pages:
+            for target_name, contexts in source.reference_contexts.items():
+                target = by_name.get(target_name)
+                if target is None or not target.public:
+                    raise ValueError(
+                        f"Graph edge from {source.name!r} targets a non-public page: "
+                        f"{target_name!r}"
+                    )
+                if target is source:
+                    continue
+                outgoing[source.name] += 1
+                incoming[target.name] += 1
+                edges.append(
+                    {
+                        "source": source.url,
+                        "target": target.url,
+                        "references": len(contexts),
+                    }
+                )
+
+        edges.sort(key=lambda edge: (str(edge["source"]), str(edge["target"])))
+        nodes = [
+            {
+                "id": page.url,
+                "title": page.title,
+                "url": page.url,
+                "outgoing": outgoing[page.name],
+                "incoming": incoming[page.name],
+            }
+            for page in sorted(
+                self.public_pages, key=lambda item: (item.title.casefold(), item.name.casefold())
+            )
+        ]
+        return {"version": 1, "nodes": nodes, "edges": edges}
+
     def redirect_routes(self) -> dict[str, str]:
         routes: dict[str, str] = {}
 
@@ -899,6 +942,11 @@ class Converter:
         }
         (GENERATED_DIR / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        GRAPH_DATA.parent.mkdir(parents=True, exist_ok=True)
+        GRAPH_DATA.write_text(
+            json.dumps(self.build_graph(), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
 
     @staticmethod
@@ -1025,11 +1073,16 @@ def main() -> int:
     converter.convert_all()
     converter.write(home_seo=load_home_seo())
     youtube_source = update_youtube_data()
+    graph = json.loads(GRAPH_DATA.read_text(encoding="utf-8"))
     print(
         f"Generated {len(converter.public_pages)} public pages; "
         f"{len(converter.assets.used)} assets copied; "
         f"{len(converter.used_block_refs)} block references resolved; "
         f"{len(converter.unresolved_links)} unresolved wiki-link occurrences became text."
+    )
+    print(
+        f"Graph data: {len(graph['nodes'])} public page nodes and "
+        f"{len(graph['edges'])} page-to-page links."
     )
     print(f"Latest YouTube videos: {youtube_source}.")
     if converter.missing_block_refs:

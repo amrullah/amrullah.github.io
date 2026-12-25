@@ -31,14 +31,14 @@ menu:
     - name: "Books"
       url: "/pages/books/"
       weight: 20
-    - name: "Portals"
-      url: "/pages/portals/"
+    - name: "Graph"
+      url: "/graph/"
       weight: 30
     - name: "Tags"
       url: "/tags/"
       weight: 40
-    - name: "Archive"
-      url: "/archives/"
+    - name: "All Notes"
+      url: "/pages/"
       weight: 50
     - name: "Search"
       url: "/search/"
@@ -57,16 +57,16 @@ params:
       title: GitHub
       url: "https://github.com/amrullah"
       cta: "See my work on GitHub"
-    - name: topmate
-      title: Topmate
-      url: "https://topmate.io/amrullah"
-      cta: "Book a 1:1 on Topmate"
     - name: youtube
       title: YouTube
       url: "https://www.youtube.com/@sultan_of_oop"
     - name: stackoverflow
       title: Stack Overflow
       url: "https://stackoverflow.com/users/amrullah-zunzunia"
+    - name: topmate
+      title: Topmate
+      url: "https://topmate.io/amrullah"
+      cta: "Book a 1:1 on Topmate"
   defaultTheme: "auto"
   assets:
     favicon: "/favicon.ico?v=2"

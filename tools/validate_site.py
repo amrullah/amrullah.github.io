@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE_DIR = ROOT / "site"
 PUBLIC_DIR = SITE_DIR / "public"
 MANIFEST = SITE_DIR / ".generated" / "manifest.json"
+GRAPH_DATA = SITE_DIR / "static" / "graph.json"
 BASE = "https://amrullah.github.io"
 HOST = "amrullah.github.io"
 SKIP_SCHEMES = {"mailto", "tel", "data", "javascript"}
@@ -266,6 +267,74 @@ def main() -> int:
     public_urls = {page["url"] for page in public_pages}
     non_home_urls = public_urls - {"/"}
 
+    # The graph is a derived, public-only artifact. Its nodes, edges and counts
+    # must agree with the manifest that drives the rest of the published site.
+    graph_payload = json.loads(GRAPH_DATA.read_text(encoding="utf-8"))
+    graph_nodes = graph_payload.get("nodes", [])
+    graph_edges = graph_payload.get("edges", [])
+    graph_nodes_by_url = {
+        node.get("id"): node for node in graph_nodes if isinstance(node, dict)
+    }
+    expected_edges: dict[tuple[str, str], int] = {}
+    for target in public_pages:
+        for group in target.get("linked_references", []):
+            expected_edges[(group["url"], target["url"])] = len(group["contexts"])
+
+    check(graph_payload.get("version") == 1, "graph data has a supported version")
+    check(
+        len(graph_nodes) == len(graph_nodes_by_url) == len(public_urls)
+        and set(graph_nodes_by_url) == public_urls,
+        "graph nodes equal the public page set",
+    )
+    public_by_url = {page["url"]: page for page in public_pages}
+    node_mismatches = []
+    for url, node in graph_nodes_by_url.items():
+        if (
+            node.get("id") != url
+            or node.get("url") != url
+            or node.get("title") != public_by_url[url]["title"]
+            or not str(url).startswith("/")
+            or str(url).startswith("//")
+        ):
+            node_mismatches.append(url)
+    check(not node_mismatches, f"graph node identity and titles are valid: {node_mismatches[:10]}")
+
+    actual_edges: dict[tuple[str, str], int] = {}
+    duplicate_edges = []
+    for edge in graph_edges:
+        key = (edge.get("source"), edge.get("target"))
+        if key in actual_edges:
+            duplicate_edges.append(key)
+        actual_edges[key] = edge.get("references")
+    check(not duplicate_edges, f"graph has no duplicate page-reference edges: {duplicate_edges[:5]}")
+    check(
+        actual_edges == expected_edges,
+        "graph links and reference counts equal the manifest's public references: "
+        f"missing={sorted(set(expected_edges) - set(actual_edges))[:5]} "
+        f"extra={sorted(set(actual_edges) - set(expected_edges))[:5]}",
+    )
+    outgoing_counts = {url: 0 for url in public_urls}
+    incoming_counts = {url: 0 for url in public_urls}
+    for source, target in actual_edges:
+        if source in outgoing_counts and target in incoming_counts:
+            outgoing_counts[source] += 1
+            incoming_counts[target] += 1
+    degree_mismatches = [
+        url
+        for url, node in graph_nodes_by_url.items()
+        if node.get("outgoing") != outgoing_counts[url]
+        or node.get("incoming") != incoming_counts[url]
+    ]
+    check(
+        not degree_mismatches,
+        f"graph node link counts agree with its edges: {degree_mismatches[:10]}",
+    )
+    check(
+        (PUBLIC_DIR / "graph.json").is_file()
+        and sha256(PUBLIC_DIR / "graph.json") == sha256(GRAPH_DATA),
+        "generated graph data is copied unchanged into the published site",
+    )
+
     # Every source page in the generated manifest exists in the built site and
     # carries the canonical URL assigned to it.
     for page in public_pages:
@@ -282,6 +351,51 @@ def main() -> int:
         collector.feed(path.read_text(encoding="utf-8", errors="replace"))
         collector.close()
         parsed[path] = collector
+
+    graph_page_path = PUBLIC_DIR / "graph" / "index.html"
+    check(graph_page_path.is_file(), "Graph page exists at /graph/")
+    graph_page = parsed.get(graph_page_path)
+    if graph_page is not None:
+        required_graph_ids = {
+            "knowledge-graph",
+            "graph-canvas",
+            "graph-search",
+            "graph-page-list",
+            "graph-open-note",
+        }
+        check(
+            required_graph_ids <= graph_page.ids,
+            f"Graph page contains its required controls: {sorted(required_graph_ids - graph_page.ids)}",
+        )
+        check(
+            any(canonical.rstrip("/") == BASE + "/graph" for canonical in graph_page.canonicals),
+            "Graph page has the canonical /graph/ URL",
+        )
+        check(
+            not any(
+                "post-single" in classes.get("class", "").split()
+                for classes in graph_page.article_classes
+            ),
+            "Graph page is not included as a generated public note",
+        )
+        graph_refs = [value for _, _, value in graph_page.refs]
+        check(
+            re.search(
+                r"""data-graph-src=(?:"|')?/graph\.json""",
+                graph_page_path.read_text(encoding="utf-8"),
+            )
+            is not None,
+            "Graph page loads its generated page data",
+        )
+        check(
+            any("knowledge-graph." in value and value.endswith(".js") for value in graph_refs)
+            and any("cytoscape" in value and value.endswith(".js") for value in graph_refs),
+            "Graph page loads the locally hosted renderer",
+        )
+        check(
+            not any(value.startswith(("http://", "https://")) for value in graph_refs if value.endswith(".js")),
+            "Graph page uses no third-party JavaScript CDN",
+        )
 
     declared_content_urls: set[str] = set()
     html_ids = {url_path_for_file(path): collector.ids for path, collector in parsed.items()}
@@ -524,9 +638,9 @@ def main() -> int:
     expected_menu = [
         ("Knowledge Acquisitions", "/pages/knowledge-acquisitions/"),
         ("Books", "/pages/books/"),
-        ("Portals", "/pages/portals/"),
+        ("Graph", "/graph/"),
         ("Tags", "/tags/"),
-        ("Archive", "/archives/"),
+        ("All Notes", "/pages/"),
         ("Search", "/search/"),
     ]
     actual_menu = [
@@ -565,6 +679,13 @@ def main() -> int:
         "https://github.com/amrullah",
         "https://topmate.io/amrullah",
     ]
+    expected_profiles = [
+        "https://www.linkedin.com/in/amrullah-zunzunia/",
+        "https://github.com/amrullah",
+        "https://www.youtube.com/@sultan_of_oop",
+        "https://stackoverflow.com/users/amrullah-zunzunia",
+        "https://topmate.io/amrullah",
+    ]
     actual_ctas = [url for url, _ in home.home_hero_buttons]
     check(actual_ctas == expected_ctas, f"homepage CTA order: {actual_ctas}")
     check(
@@ -582,14 +703,7 @@ def main() -> int:
         "homepage knowledge-base CTA links to the knowledge-base section",
     )
     check(
-        all(
-            url in home_refs
-            for url in (
-                *expected_ctas,
-                "https://www.youtube.com/@sultan_of_oop",
-                "https://stackoverflow.com/users/amrullah-zunzunia",
-            )
-        ),
+        all(url in home_refs for url in expected_profiles),
         "homepage renders every configured social link",
     )
     avatar = home_data["hero"]["portrait"]
@@ -635,6 +749,16 @@ def main() -> int:
     check(
         all(link["url"] in home_refs for link in home_data["knowledge"]["links"]),
         "homepage links the knowledge-base entry points",
+    )
+    knowledge_links = home_data["knowledge"]["links"]
+    check(
+        knowledge_links[0]["title"] == "Graph"
+        and knowledge_links[0]["url"] == "/graph/",
+        "the knowledge-base entry point is Graph and links to /graph/",
+    )
+    check(
+        not any(link["title"] == "Portals" for link in knowledge_links),
+        "the knowledge-base section no longer labels an entry point Portals",
     )
 
     # Search metadata and social previews for the homepage.
@@ -707,11 +831,7 @@ def main() -> int:
         "Person schema states the role and areas of expertise",
     )
     check(
-        person.get("sameAs") == [
-            *expected_ctas,
-            "https://www.youtube.com/@sultan_of_oop",
-            "https://stackoverflow.com/users/amrullah-zunzunia",
-        ],
+        person.get("sameAs") == expected_profiles,
         "Person schema connects every public profile",
     )
     check(
@@ -738,7 +858,8 @@ def main() -> int:
     print(
         f"Validated {len(public_pages)} public pages, {len(search_entries)} search entries, "
         f"{len(manifest['assets'])} assets, {checked_refs} internal references, "
-        f"{len(routes)} legacy routes."
+        f"{len(routes)} legacy routes, {len(graph_nodes)} graph nodes and "
+        f"{len(graph_edges)} graph links."
     )
     print(f"{len(checks)} checks passed.")
     return 0

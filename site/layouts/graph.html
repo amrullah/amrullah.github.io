@@ -1,0 +1,120 @@
+{{- define "main" }}
+  {{- $graph := os.ReadFile "static/graph.json" | transform.Unmarshal -}}
+  <article class="graph-page">
+    <header class="graph-header">
+      <p class="graph-kicker">Knowledge map</p>
+      <h1>Graph</h1>
+      <p class="graph-intro">
+        Explore how ideas connect across the public notes. Select a node or choose a page title to inspect its links.
+      </p>
+      <p class="graph-summary" id="graph-summary" role="status" aria-live="polite">
+        {{ len $graph.nodes }} public pages <span aria-hidden="true">·</span> {{ len $graph.edges }} links
+      </p>
+    </header>
+
+    <div
+      class="graph-workspace"
+      id="knowledge-graph"
+      data-graph-src="{{ "graph.json" | relURL }}"
+    >
+      <aside class="graph-sidebar" aria-label="Graph navigation">
+        <div class="graph-search">
+          <label for="graph-search">Find a page</label>
+          <input
+            id="graph-search"
+            type="search"
+            placeholder="Search page titles"
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <p class="graph-search-count" id="graph-search-count" aria-live="polite">
+            {{ len $graph.nodes }} pages
+          </p>
+        </div>
+
+        <section class="graph-selection" id="graph-selection" aria-labelledby="graph-selected-title" hidden>
+          <p class="graph-kicker">Selected page</p>
+          <h2 id="graph-selected-title"></h2>
+          <a class="graph-open-note" id="graph-open-note" href="#">
+            Open note <span aria-hidden="true">→</span>
+          </a>
+          <dl class="graph-stats">
+            <div>
+              <dt>Links to</dt>
+              <dd id="graph-selected-outgoing">0</dd>
+            </div>
+            <div>
+              <dt>Linked from</dt>
+              <dd id="graph-selected-incoming">0</dd>
+            </div>
+          </dl>
+          <div class="graph-connections" id="graph-connections"></div>
+        </section>
+
+        <p class="graph-selection-empty" id="graph-selection-empty">
+          Select a node or choose a page below to inspect its connections.
+        </p>
+
+        <details class="graph-browse">
+          <summary>Browse all pages</summary>
+          <ol class="graph-page-list" id="graph-page-list">
+            {{- range $graph.nodes }}
+            <li data-graph-page data-node-id="{{ .id }}">
+              <a href="{{ .url }}">{{ .title }}</a>
+            </li>
+            {{- end }}
+          </ol>
+        </details>
+      </aside>
+
+      <div class="graph-stage">
+        <div class="graph-toolbar" role="group" aria-label="Graph view controls">
+          <div class="graph-toolbar__buttons">
+            <button id="graph-fit" type="button" disabled>Fit all</button>
+            <button id="graph-zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+            <button id="graph-zoom-in" type="button" aria-label="Zoom in" disabled>+</button>
+          </div>
+          <p class="graph-toolbar__hint">Drag to pan <span aria-hidden="true">·</span> Scroll to zoom</p>
+        </div>
+        <div
+          class="graph-canvas"
+          id="graph-canvas"
+          role="region"
+          aria-label="Interactive map of public notes"
+          aria-describedby="graph-help"
+          tabindex="0"
+        ></div>
+        <noscript>
+          <p class="graph-noscript">
+            The interactive map needs JavaScript. You can still browse every page in the list.
+          </p>
+        </noscript>
+        <p class="graph-legend">
+          Node size reflects how many pages a note links to or is linked from.
+        </p>
+        <p class="visually-hidden" id="graph-help">
+          Search the page list, or open Browse all pages to choose a note. In the graph, use plus and minus to zoom,
+          zero to fit every note, and Escape to clear the selection.
+        </p>
+      </div>
+
+      <p class="graph-live visually-hidden" id="graph-live" aria-live="polite"></p>
+      <p class="graph-error" id="graph-error" role="alert" hidden></p>
+    </div>
+
+    {{- $cytoscape := resources.Get "js/vendor/cytoscape.min.js" | fingerprint }}
+    <script
+      src="{{ $cytoscape.RelPermalink }}"
+      integrity="{{ $cytoscape.Data.Integrity }}"
+      crossorigin="anonymous"
+      defer
+    ></script>
+    {{- $graphScript := resources.Get "js/knowledge-graph.js" | minify | fingerprint }}
+    <script
+      src="{{ $graphScript.RelPermalink }}"
+      integrity="{{ $graphScript.Data.Integrity }}"
+      crossorigin="anonymous"
+      defer
+    ></script>
+  </article>
+{{- end }}

@@ -12,5 +12,6 @@ site/content/pages/
 site/public/
 site/resources/
 site/static/assets/
+site/static/graph.json
 site/static/legacy-redirect.js
 site/data/youtube.json
