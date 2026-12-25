@@ -1,0 +1,18 @@
+{{- $type := lower (.Get "type" | default "note") -}}
+{{- $labels := dict
+  "caution" "Caution"
+  "example" "Example"
+  "important" "Important"
+  "note" "Note"
+  "tip" "Tip"
+  "quote" "Quote"
+  "warning" "Warning"
+  "pinned" "Pinned"
+-}}
+<aside class="logseq-admonition logseq-admonition--{{ $type }}" role="note">
+  <p class="logseq-admonition__label">{{ index $labels $type | default (title $type) }}</p>
+  <div class="logseq-admonition__body">
+    {{ .Inner | strings.TrimSpace | .Page.RenderString }}
+  </div>
+</aside>
+

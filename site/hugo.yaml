@@ -1,0 +1,76 @@
+baseURL: "https://amrullah.github.io/"
+locale: "en-US"
+title: "Amrullah Zunzunia"
+theme: "PaperMod"
+
+enableRobotsTXT: true
+enableInlineShortcodes: true
+buildDrafts: false
+buildFuture: false
+buildExpired: false
+enableEmoji: true
+mainSections: []
+
+taxonomies:
+  tag: tags
+
+outputs:
+  home:
+    - HTML
+    - RSS
+    - JSON
+  section:
+    - HTML
+    - RSS
+
+menu:
+  main:
+    - name: "Portals"
+      url: "/pages/portals/"
+      weight: 10
+    - name: "Books"
+      url: "/pages/books/"
+      weight: 20
+    - name: "Archive"
+      url: "/archives/"
+      weight: 30
+    - name: "Tags"
+      url: "/tags/"
+      weight: 40
+    - name: "Search"
+      url: "/search/"
+      weight: 50
+
+params:
+  env: "production"
+  description: "Personal website and knowledge base of Amrullah Zunzunia."
+  author: "Amrullah Zunzunia"
+  defaultTheme: "auto"
+  ShowReadingTime: true
+  ShowBreadCrumbs: true
+  ShowCodeCopyButtons: true
+  ShowPostNavLinks: true
+  ShowRssButtonInSectionTermList: true
+  ShowAllPagesInArchive: true
+  ShowPageNums: true
+  math: false
+  search:
+    contentLength: 4000
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+    extensions:
+      strikethrough: true
+      passthrough:
+        enable: true
+        delimiters:
+          block:
+            - ["\\[", "\\]"]
+            - ["$$", "$$"]
+  highlight:
+    noClasses: false
+    codeFences: true
+    guessSyntax: false
+    lineNos: false

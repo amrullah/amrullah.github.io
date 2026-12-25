@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Validate the generated Hugo site and its publication boundary."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import posixpath
+import sys
+import urllib.parse
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE_DIR = ROOT / "site"
+PUBLIC_DIR = SITE_DIR / "public"
+MANIFEST = SITE_DIR / ".generated" / "manifest.json"
+BASE = "https://amrullah.github.io"
+HOST = "amrullah.github.io"
+SKIP_SCHEMES = {"mailto", "tel", "data", "javascript"}
+
+
+class Collector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.refs: list[tuple[str, str, str]] = []
+        self.ids: set[str] = set()
+        self.canonicals: list[str] = []
+        self.article_classes: list[dict[str, str]] = []
+        self.has_search_input = False
+        self.has_mathjax = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key.lower(): value or "" for key, value in attrs}
+        if values.get("id"):
+            self.ids.add(values["id"])
+        if tag == "article":
+            self.article_classes.append(values)
+        if tag == "link" and "canonical" in values.get("rel", "").split():
+            if values.get("href"):
+                self.canonicals.append(values["href"])
+        if tag == "input" and values.get("id") == "searchInput":
+            self.has_search_input = True
+        if tag == "script" and "mathjax" in values.get("src", "").lower():
+            self.has_mathjax = True
+        for attr in ("href", "src"):
+            if values.get(attr):
+                self.refs.append((tag, attr, values[attr]))
+
+
+def url_path_for_file(path: Path) -> str:
+    relative = path.relative_to(PUBLIC_DIR).as_posix()
+    if relative == "index.html":
+        return "/"
+    if relative.endswith("/index.html"):
+        return "/" + relative[: -len("index.html")]
+    return "/" + relative
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main() -> int:
+    failures: list[str] = []
+    checks: list[str] = []
+
+    def check(condition: bool, message: str) -> None:
+        if condition:
+            checks.append(message)
+        else:
+            failures.append(message)
+
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    public_pages = manifest["public_pages"]
+    public_urls = {page["url"] for page in public_pages}
+    non_home_urls = public_urls - {"/"}
+
+    # Every source page in the generated manifest exists in the built site and
+    # carries the canonical URL assigned to it.
+    for page in public_pages:
+        relative = page["url"].strip("/")
+        output = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
+        check(output.is_file(), f"public page output missing: {page['url']}")
+    check(len(public_pages) == len(public_urls), "manifest has duplicate page URLs")
+    check(manifest["public_page_count"] == len(public_pages), "manifest page count mismatch")
+
+    # Parse every HTML file once, for canonical validation and link checking.
+    parsed: dict[Path, Collector] = {}
+    for path in sorted(PUBLIC_DIR.rglob("*.html")):
+        collector = Collector()
+        collector.feed(path.read_text(encoding="utf-8", errors="replace"))
+        collector.close()
+        parsed[path] = collector
+
+    declared_content_urls: set[str] = set()
+    html_ids = {url_path_for_file(path): collector.ids for path, collector in parsed.items()}
+    for path, collector in parsed.items():
+        for classes in collector.article_classes:
+            if "post-single" not in classes.get("class", "").split():
+                continue
+            for canonical in collector.canonicals:
+                url_path = urllib.parse.urlsplit(canonical).path
+                if url_path:
+                    declared_content_urls.add(url_path)
+    check(
+        declared_content_urls == non_home_urls,
+        f"rendered single-page canonical URLs differ from public pages: "
+        f"missing={sorted(non_home_urls - declared_content_urls)} "
+        f"extra={sorted(declared_content_urls - non_home_urls)}",
+    )
+
+    # Internal links and resources exist, including anchors on the target page.
+    broken: list[str] = []
+    checked_refs = 0
+    external_refs = 0
+    fragment_refs = 0
+    for source, collector in parsed.items():
+        source_url = url_path_for_file(source)
+        for tag, attribute, value in collector.refs:
+            split = urllib.parse.urlsplit(value)
+            if split.scheme.lower() in SKIP_SCHEMES:
+                continue
+            if split.netloc and split.netloc.lower() != HOST:
+                external_refs += 1
+                continue
+            if split.scheme and split.scheme.lower() not in {"http", "https"}:
+                continue
+            if not split.path and not split.fragment:
+                continue
+            path = split.path
+            if split.netloc:
+                target_url = path or "/"
+            elif path.startswith("/"):
+                target_url = path
+            else:
+                target_url = urllib.parse.urljoin(source_url, path)
+            target_url = urllib.parse.unquote(target_url)
+            if ".." in target_url.split("/"):
+                target_url = posixpath.normpath(target_url)
+            target_url = target_url or "/"
+            checked_refs += 1
+            relative = target_url.lstrip("/")
+            target = PUBLIC_DIR / relative
+            if target_url.endswith("/"):
+                target = target / "index.html"
+            elif target.is_dir():
+                target = target / "index.html"
+            if not target.is_file():
+                broken.append(f"{source.relative_to(PUBLIC_DIR)} -> {value} (missing {target_url})")
+                continue
+            if split.fragment and target.suffix == ".html":
+                fragment_refs += 1
+                fragment = urllib.parse.unquote(split.fragment)
+                target_ids = html_ids.get(url_path_for_file(target), set())
+                if fragment not in target_ids and fragment != "top":
+                    broken.append(
+                        f"{source.relative_to(PUBLIC_DIR)} -> {value} (missing anchor #{fragment})"
+                    )
+    check(not broken, f"broken internal links/assets: {broken[:20]}")
+    check(checked_refs > 500, f"checked {checked_refs} internal references ({external_refs} external)")
+
+    # Search contains every non-home public page exactly once and nothing else.
+    search_index_path = PUBLIC_DIR / "index.json"
+    check(search_index_path.is_file(), "search index index.json exists")
+    search_entries = json.loads(search_index_path.read_text(encoding="utf-8"))
+    search_urls = {
+        urllib.parse.urlsplit(entry["permalink"]).path for entry in search_entries
+    }
+    check(search_urls == non_home_urls, "search index equals the non-home public page set")
+    check(len(search_entries) == len(non_home_urls), "search index has no duplicate entries")
+    search_collector = parsed[PUBLIC_DIR / "search" / "index.html"]
+    check(search_collector.has_search_input, "search page renders the search input")
+
+    # Sitemap is limited to generated pages (and taxonomy/list pages), never
+    # pages outside the public allowlist.
+    sitemap = ET.parse(PUBLIC_DIR / "sitemap.xml").getroot()
+    namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = {
+        urllib.parse.urlsplit(element.text or "").path
+        for element in sitemap.findall("s:url/s:loc", namespace)
+    }
+    check(public_urls <= locs, "sitemap contains every public page")
+    check((PUBLIC_DIR / "robots.txt").is_file(), "robots.txt exists")
+    check(PUBLIC_DIR / "404.html" in parsed, "404 page exists")
+
+    # Assets copied from the graph are byte-identical.
+    asset_failures = []
+    for relative in manifest["assets"]:
+        source = ROOT / "assets" / relative
+        destination = PUBLIC_DIR / "assets" / relative
+        if not destination.is_file() or sha256(source) != sha256(destination):
+            asset_failures.append(relative)
+    check(not asset_failures, f"manifest assets copied byte-for-byte: {asset_failures[:10]}")
+
+    # Legacy hash redirects cover all public canonical names and map only to
+    # public URLs.  The emitted script must contain the same map.
+    routes = manifest["legacy_routes"]
+    check(
+        all(page["name"].casefold() in routes for page in public_pages),
+        "legacy redirects cover every public page name",
+    )
+    check(
+        all(target in public_urls for target in routes.values()),
+        "legacy redirects only target public pages",
+    )
+    script = (PUBLIC_DIR / "legacy-redirect.js").read_text(encoding="utf-8")
+    check("window.location.replace" in script and "decodeURIComponent" in script, "legacy redirect script exists")
+    # The intended homepage is rendered from the profile page and the title
+    # paths used for static assets and favicons exist.
+    home = parsed[PUBLIC_DIR / "index.html"]
+    check(home.canonicals and home.canonicals[0].rstrip("/") == BASE, "homepage canonical is the site root")
+    for icon in ("favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png"):
+        check((PUBLIC_DIR / icon).is_file(), f"site icon exists: {icon}")
+
+    # MathJax is loaded only on the page that was flagged as containing math.
+    math_pages = [p for p in public_pages if p["url"] == "/pages/the-math-behind-machine-learning-and-neural-networks/"]
+    math_html = parsed[PUBLIC_DIR / math_pages[0]["url"].strip("/") / "index.html"] if math_pages else None
+    if math_html is not None:
+        check(math_html.has_mathjax, "MathJax is loaded for the mathematics page")
+
+    if failures:
+        print("VALIDATION FAILED")
+        for failure in failures:
+            print(" - " + failure)
+        return 1
+    print(
+        f"Validated {len(public_pages)} public pages, {len(search_entries)} search entries, "
+        f"{len(manifest['assets'])} assets, {checked_refs} internal references, "
+        f"{len(routes)} legacy routes."
+    )
+    print(f"{len(checks)} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

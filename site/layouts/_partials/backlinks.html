@@ -1,0 +1,11 @@
+{{- with .Params.backlinks }}
+<aside class="post-backlinks" aria-labelledby="backlinks-heading">
+  <h2 id="backlinks-heading">Linked from</h2>
+  <ul>
+    {{- range . }}
+    <li><a href="{{ .url }}">{{ .title }}</a></li>
+    {{- end }}
+  </ul>
+</aside>
+{{- end }}
+

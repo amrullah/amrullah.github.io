@@ -1,0 +1,14 @@
+{{- if .Param "math" }}
+<script>
+  window.MathJax = {
+    tex: {
+      displayMath: [["\\[", "\\]"], ["$$", "$$"]],
+      inlineMath: [["\\(", "\\)"]]
+    },
+    loader: { load: ["ui/safe"] }
+  };
+</script>
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js"></script>
+{{- end }}
+<script src="{{ "legacy-redirect.js" | relURL }}"></script>
+
