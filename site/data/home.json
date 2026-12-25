@@ -1,4 +1,23 @@
 {
+  "seo": {
+    "title": "Amrullah Zunzunia — Backend / AI Engineer, 12 Years Experience",
+    "job_title": "Backend / AI Engineer",
+    "knows_about": [
+      "Backend engineering",
+      "AI engineering",
+      "Software architecture",
+      "Software maintainability",
+      "Software reliability",
+      "AI agents",
+      "Retrieval-augmented generation",
+      "LangChain",
+      "LangGraph"
+    ],
+    "share_image": "/images/amrullah-zunzunia-share.png",
+    "share_image_width": 1200,
+    "share_image_height": 630,
+    "share_image_alt": "Amrullah Zunzunia — Backend/AI Engineer · 12 years"
+  },
   "hero": {
     "eyebrow": "12 years building backend systems",
     "summary": "I build backend systems that stay extensible, maintainable and reliable under real-world constraints.",

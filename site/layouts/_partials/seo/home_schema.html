@@ -1,0 +1,41 @@
+{{- $seo := hugo.Data.home.seo -}}
+{{- $home := hugo.Data.home -}}
+{{- $pageURL := site.Home.Permalink -}}
+{{- $websiteID := printf "%s#website" $pageURL -}}
+{{- $personID := printf "%s#person" $pageURL -}}
+{{- $sameAs := slice -}}
+{{- range site.Params.socialIcons -}}
+  {{- $sameAs = $sameAs | append .url -}}
+{{- end -}}
+{{- $person := dict
+  "@type" "Person"
+  "@id" $personID
+  "name" site.Title
+  "url" $pageURL
+  "image" (dict "@type" "ImageObject" "url" ($home.hero.portrait | absURL))
+  "description" .Description
+  "jobTitle" $seo.job_title
+  "knowsAbout" $seo.knows_about
+  "sameAs" $sameAs
+  "mainEntityOfPage" (dict "@id" $pageURL)
+-}}
+{{- $website := dict
+  "@type" "WebSite"
+  "@id" $websiteID
+  "url" $pageURL
+  "name" site.Title
+  "description" site.Params.description
+  "inLanguage" site.Language.Lang
+-}}
+{{- $profile := dict
+  "@type" "ProfilePage"
+  "@id" $pageURL
+  "url" $pageURL
+  "name" $seo.title
+  "description" .Description
+  "inLanguage" site.Language.Lang
+  "dateModified" (.Lastmod.Format "2006-01-02T15:04:05Z07:00")
+  "isPartOf" (dict "@id" $websiteID)
+  "mainEntity" (dict "@id" $personID)
+-}}
+<script type="application/ld+json">{{ dict "@context" "https://schema.org" "@graph" (slice $website $profile $person) | jsonify | safeJS }}</script>
