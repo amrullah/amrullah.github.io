@@ -97,6 +97,31 @@
   margin: 0.35rem 0;
 }
 
+.post-hierarchy__parent {
+  margin: 0.75rem 0 0.35rem;
+}
+
+.post-hierarchy__label {
+  margin: 0 0 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.post-hierarchy__parent .post-hierarchy__label {
+  margin-right: 0.3em;
+}
+
+.post-hierarchy__children {
+  margin-top: 0.85rem;
+}
+
+.post-hierarchy__children ul {
+  margin-top: 0.35rem;
+}
+
 .linked-reference-list {
   display: grid;
   gap: 0.75rem;

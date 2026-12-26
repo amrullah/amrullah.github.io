@@ -1,11 +1,20 @@
-{{- with .Params.hierarchy_children }}
+{{- $parent := .Params.hierarchy_parent -}}
+{{- $children := .Params.hierarchy_children -}}
+{{- if or $parent $children }}
 <aside class="post-hierarchy" aria-labelledby="hierarchy-heading">
   <h2 id="hierarchy-heading">Hierarchy</h2>
-  <ul>
-    {{- range . }}
-    <li><a href="{{ .url }}">{{ .title }}</a></li>
-    {{- end }}
-  </ul>
+  {{- with $parent }}
+  <p class="post-hierarchy__parent"><span class="post-hierarchy__label">Parent</span> <a class="post-hierarchy__parent-link" href="{{ .url }}">{{ .title }}</a></p>
+  {{- end }}
+  {{- with $children }}
+  <div class="post-hierarchy__children">
+    <p class="post-hierarchy__label">Child pages</p>
+    <ul>
+      {{- range . }}
+      <li><a class="post-hierarchy__child-link" href="{{ .url }}">{{ .title }}</a></li>
+      {{- end }}
+    </ul>
+  </div>
+  {{- end }}
 </aside>
 {{- end }}
-

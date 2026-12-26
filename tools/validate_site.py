@@ -38,6 +38,8 @@ class Collector(HTMLParser):
         self.has_mathjax = False
         self.hierarchy_sections = 0
         self.hierarchy_links: list[str] = []
+        self.hierarchy_parent_links: list[str] = []
+        self.hierarchy_child_links: list[str] = []
         self.hierarchy_headings: list[str] = []
         self._aside_stack: list[bool] = []
         self._hierarchy_heading_parts: list[str] | None = None
@@ -103,6 +105,10 @@ class Collector(HTMLParser):
                 self.linked_reference_sections += 1
         if any(self._aside_stack) and tag == "a" and values.get("href"):
             self.hierarchy_links.append(values["href"])
+            if "post-hierarchy__parent-link" in classes:
+                self.hierarchy_parent_links.append(values["href"])
+            if "post-hierarchy__child-link" in classes:
+                self.hierarchy_child_links.append(values["href"])
         if any(self._aside_stack) and tag == "h2":
             self._hierarchy_heading_parts = []
         if (
@@ -476,38 +482,57 @@ def main() -> int:
     search_collector = parsed[PUBLIC_DIR / "search" / "index.html"]
     check(search_collector.has_search_input, "search page renders the search input")
 
-    # Every public parent lists its direct public children in a visible
-    # Hierarchy section, and no other page gets a spurious one.
+    # Every public page links to its immediate public parent and direct public
+    # children in a visible Hierarchy section. Pages without either get no
+    # section, and unpublished parents are never exposed.
     by_name = {page["name"]: page for page in public_pages}
     expected_children: dict[str, set[str]] = {}
+    expected_parent: dict[str, str] = {}
     for child in public_pages:
         if "/" not in child["name"]:
             continue
         parent = by_name.get(child["name"].rsplit("/", 1)[0])
         if parent:
             expected_children.setdefault(parent["url"], set()).add(child["url"])
+            expected_parent[child["url"]] = parent["url"]
     for page in public_pages:
         url = page["url"]
-        expected = expected_children.get(url, set())
+        expected_child_links = expected_children.get(url, set())
+        expected_parent_links = {expected_parent[url]} if url in expected_parent else set()
+        expected_section = bool(expected_child_links or expected_parent_links)
         relative = url.strip("/")
         path = PUBLIC_DIR / (relative + "/index.html" if relative else "index.html")
         collector = parsed[path]
-        actual = set(collector.hierarchy_links)
         check(
-            collector.hierarchy_sections == (1 if expected else 0),
-            f"hierarchy section presence for {url}: expected {bool(expected)}, "
+            collector.hierarchy_sections == (1 if expected_section else 0),
+            f"hierarchy section presence for {url}: expected {expected_section}, "
             f"got {collector.hierarchy_sections}",
         )
-        if expected:
+        if expected_section:
             check(
                 collector.hierarchy_headings == ["Hierarchy"],
                 f"hierarchy heading for {url}: {collector.hierarchy_headings}",
             )
-            check(
-                actual == expected and len(collector.hierarchy_links) == len(expected),
-                f"hierarchy children for {url}: missing={sorted(expected - actual)} "
-                f"extra={sorted(actual - expected)}",
-            )
+        actual_parent = set(collector.hierarchy_parent_links)
+        check(
+            actual_parent == expected_parent_links
+            and len(collector.hierarchy_parent_links) == len(expected_parent_links),
+            f"hierarchy parent for {url}: expected {sorted(expected_parent_links) or 'none'}, "
+            f"got {collector.hierarchy_parent_links}",
+        )
+        actual_child = set(collector.hierarchy_child_links)
+        check(
+            actual_child == expected_child_links
+            and len(collector.hierarchy_child_links) == len(expected_child_links),
+            f"hierarchy children for {url}: missing={sorted(expected_child_links - actual_child)} "
+            f"extra={sorted(actual_child - expected_child_links)}",
+        )
+        expected_links = expected_parent_links | expected_child_links
+        check(
+            set(collector.hierarchy_links) == expected_links
+            and len(collector.hierarchy_links) == len(expected_links),
+            f"unexpected hierarchy links for {url}: {collector.hierarchy_links}",
+        )
 
     # Linked References is grouped by source page. Each group has an H3 source
     # heading and the exact referencing blocks/properties beneath it.

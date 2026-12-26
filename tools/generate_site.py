@@ -163,6 +163,7 @@ class Page:
     math: bool = False
     linked_references: list[dict[str, object]] = field(default_factory=list)
     reference_contexts: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    hierarchy_parent: dict[str, str] | None = None
     hierarchy_children: list[dict[str, str]] = field(default_factory=list)
 
     @property
@@ -774,9 +775,10 @@ class Converter:
         page.reference_contexts = contexts
 
     def build_hierarchy(self) -> None:
-        """List immediate public children under their public namespace parent."""
+        """Link each public page to its immediate public parent and children."""
         by_name = {page.name: page for page in self.public_pages}
         for page in self.public_pages:
+            page.hierarchy_parent = None
             page.hierarchy_children = []
         for child in self.public_pages:
             if "/" not in child.name:
@@ -786,6 +788,10 @@ class Converter:
             if parent is None:
                 continue
             parent.hierarchy_children.append({"title": label, "url": child.url})
+            child.hierarchy_parent = {
+                "title": parent.name.rsplit("/", 1)[-1],
+                "url": parent.url,
+            }
         for page in self.public_pages:
             page.hierarchy_children.sort(
                 key=lambda child: [
@@ -900,6 +906,8 @@ class Converter:
                 front_matter["tags"] = page.tags
             if page.linked_references:
                 front_matter["linked_references"] = page.linked_references
+            if page.hierarchy_parent:
+                front_matter["hierarchy_parent"] = page.hierarchy_parent
             if page.hierarchy_children:
                 front_matter["hierarchy_children"] = page.hierarchy_children
             if page.math:
@@ -928,6 +936,7 @@ class Converter:
                     "source": page.source_rel,
                     "date": page.date,
                     "lastmod": page.lastmod,
+                    "hierarchy_parent": page.hierarchy_parent,
                     "hierarchy_children": page.hierarchy_children,
                     "linked_references": page.linked_references,
                 }

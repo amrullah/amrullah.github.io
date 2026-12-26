@@ -94,8 +94,8 @@ its sitemap.
 - **Linked References** grouped by source page, showing the referencing block
   or property line from body links and page properties such as
   `type:: [[Book]]`, when both pages are public
-- Immediate public child pages listed in a **Hierarchy** section on their
-  parent page
+- A **Hierarchy** section linking each public page to its immediate public
+  parent and direct public child pages, when those pages exist
 - Existing `/#/page/…` Logseq links: a small script on the home page redirects
   known public page names and aliases to their Hugo URLs
 - A hiring-focused homepage layout using `site/data/home.json`: availability,
