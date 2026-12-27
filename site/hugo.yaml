@@ -48,6 +48,9 @@ params:
   env: "production"
   description: "Personal website and knowledge base of Amrullah Zunzunia."
   author: "Amrullah Zunzunia"
+  analytics:
+    google:
+      SiteVerificationTag: "ixspH9viMte63Dll16QYTfc_E8YvJ53qzcR0QAuMEoo"
   socialIcons:
     - name: linkedin
       title: LinkedIn
